@@ -11,10 +11,12 @@ from datagokr.config import DataGoKrConfig
 from datagokr.debug import DebugRun, debug_error, jsonable, redact_sensitive
 from datagokr.services import (
     AgriWeatherService,
+    CityParkService,
     CulturalFestivalService,
     KwaterSluiceService,
     MuseumArtGalleryService,
     ParkingLotService,
+    RuralExperienceVillageService,
     SpecialStreetService,
     TagoExpressBusService,
     TagoIntercityBusService,
@@ -63,6 +65,12 @@ class DataGoKrClient:
             transport=self._transport, public_transport=self._public_transport,
         )
         self.traditional_market = TraditionalMarketService(
+            transport=self._transport, public_transport=self._public_transport,
+        )
+        self.city_park = CityParkService(
+            transport=self._transport, public_transport=self._public_transport,
+        )
+        self.rural_experience_village = RuralExperienceVillageService(
             transport=self._transport, public_transport=self._public_transport,
         )
         self.file_data = FileDataService(transport=self._transport)

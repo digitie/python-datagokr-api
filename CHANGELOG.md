@@ -9,6 +9,14 @@
 
 ### Added
 
+- `DataGoKrClient.city_park`(전국도시공원정보표준데이터 15012890, `PublicCityPark`)와
+  `DataGoKrClient.rural_experience_village`(전국농어촌체험휴양마을표준데이터 15013113,
+  `PublicRuralExperienceVillage`)를 추가한다. 둘 다 Open API(`tn_pubr_public_cty_park_info_api`·
+  `tn_pubr_public_frhl_exprn_vilage_api`)와 포털 공개 파일(`iter_file_pages()/iter_file_all()`,
+  서비스키 없음)을 가진다. 2026-11-29 실측 18,376행·1,261행. 전국체육시설표준데이터(15096288)는
+  공개 파일이 없어(헤더 `totalCount` 0) 넣지 않는다.
+- `PublicTouristAttraction.instt_nm`(파일에만 있는 제공기관명).
+
 - `parking`·`museum_art`·`tourist_attraction`도 `iter_file_pages()/iter_file_all()`로 포털 공개 파일
   (15012896·15017323·15021141)을 **서비스키 없이** 받는다 — 운영 키가 Open API에서 403
   (`SERVICE_KEY_IS_NOT_REGISTERED_ERROR`)을 받는 dataset이다. 파일을 가진 다섯 service가
@@ -32,6 +40,8 @@
   목록과 출발/도착 터미널 기준 운행정보 typed async 조회를 추가한다.
 
 ### Changed
+- 관광지 행의 면적·수용인원·주차가능수·지정일자·기준일자·좌표 자유 표기는 행(과 파일 전체)을
+  거부하지 않고 None으로 둔다(원문은 `raw`). 전통시장 기준일자와 같은 날짜 규칙을 공용 helper로 쓴다.
 - TAGO 버스·열차의 성공 코드/본문/건수 계약을 검증한다. 비정상 응답은
   `ResponseParseError`로 구분하고 빈 `item`을 가짜 행으로 만들지 않는다.
 - 열차 요금의 음수·불리언 값을 거부하고 날짜 객체를 항상 8자리로 직렬화한다.

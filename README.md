@@ -8,7 +8,7 @@
 (data.go.kr) 표준데이터 Open API, 파일데이터 자동변환 API, 개별 OpenAPI 일부를 감싸는 작은
 typed Python client 라이브러리입니다. `DataGoKrClient`는 async 전용 인터페이스로 서비스별
 속성(`museum_art`, `parking`, `tourist_attraction`, `festival`, `special_street`,
-`traditional_market`, `file_data`, `agri_weather`, `kwater_sluice`, `express_bus`, `intercity_bus`, `train`)을 제공하며, 모든 응답을 Pydantic v2 모델로
+`traditional_market`, `city_park`, `rural_experience_village`, `file_data`, `agri_weather`, `kwater_sluice`, `express_bus`, `intercity_bus`, `train`)을 제공하며, 모든 응답을 Pydantic v2 모델로
 typed 변환합니다.
 
 최근 변경 사항은 [`CHANGELOG.md`](CHANGELOG.md)의 `[Unreleased]`를 참고합니다.
@@ -17,7 +17,7 @@ typed 변환합니다.
 
 | 표면 | 진입점 | 설명 |
 |------|--------|------|
-| 표준데이터 6종 | `client.museum_art` / `client.parking` / `client.tourist_attraction` / `client.festival` / `client.special_street` / `client.traditional_market` | 박물관미술관·주차장·관광지·문화축제·지역특화거리·전통시장 표준데이터 Open API |
+| 표준데이터 8종 | `client.museum_art` / `client.parking` / `client.tourist_attraction` / `client.festival` / `client.special_street` / `client.traditional_market` / `client.city_park` / `client.rural_experience_village` | 박물관미술관·주차장·관광지·문화축제·지역특화거리·전통시장·도시공원·농어촌체험휴양마을 표준데이터 Open API(축제 외 7종은 포털 공개 파일도) |
 | 파일데이터 자동변환 4종 | `client.file_data` | 서울 책방, 경기 무슬림 친화 음식점, 안산 세계맛집, 제주 향토음식점 raw row 보존 조회 |
 | 개별 OpenAPI 2종 | `client.agri_weather` / `client.kwater_sluice` | 농업기상 관측지점 상세정보, 한국수자원공사 수문 운영 정보 |
 | TAGO 버스 2종 | `client.express_bus` / `client.intercity_bus` | 고속·시외버스 터미널·도시·등급 및 출발/도착지 기준 운행정보 |
@@ -191,6 +191,9 @@ live 테스트는 실제 data.go.kr 엔드포인트를 호출하므로 `DATA_GO_
 - 전국전통시장표준데이터: `tn_pubr_public_trdit_mrkt_api` (공공데이터포털 15012894,
   소상공인시장진흥공단, 연간 갱신. 서비스키마다 이 API를 따로 활용신청해야 하며,
   신청하지 않은 키는 HTTP 403 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`를 받는다)
+- 전국도시공원정보표준데이터: `tn_pubr_public_cty_park_info_api` (공공데이터포털 15012890, 연간 갱신)
+- 전국농어촌체험휴양마을표준데이터: `tn_pubr_public_frhl_exprn_vilage_api` (공공데이터포털 15013113,
+  반기 갱신)
 
 전통시장·지역특화거리는 `iter_file_pages()`/`iter_file_all()`로 포털 공개 파일(15012894·15017322)을
 **서비스키 없이** 전량 받을 수 있다(2026-11-09 실측 1,393행·274행). 파일은 은퇴까지 결정하는 전체
@@ -200,6 +203,16 @@ snapshot이므로 짧거나 기형인 파일은 성공으로 내지 않고 `ApiE
 가진다(2026-11-10 실측 18,994행·1,070행·897행 — 운영 키가 Open API에서 403을 받던 dataset이다).
 주차장 파일에는 `PRKPLCE_NO`가 같은 행이 여럿 있다(18,994행 중 고유 17,878개) — 자연키 충돌
 규칙은 소비자가 정한다.
+
+도시공원(15012890)·농어촌체험휴양마을(15013113)도 같은 `iter_file_pages()`/`iter_file_all()`을 가진다
+(2026-11-29 실측 18,376행·1,261행). 도시공원의 `MANAGE_NO`(관리번호)는 유일하지 않고(고유 16,996개),
+농어촌체험휴양마을에는 관리번호가 없다(마을명·시도·시군구로 자연키를 만든다). 두 Open API 경로의
+camelCase 응답 필드명은 다른 표준데이터의 명명 규칙을 따른 것이고 운영 키로는 확인하지 못했다
+(파일 경로는 실측). 관광지·도시공원·체험마을의 면적·수용인원·날짜·좌표 자유 표기는 행을 버리지 않고
+None으로 둔다(원문은 `raw`).
+
+전국체육시설표준데이터(15096288)는 포털 공개 파일이 없다 — 파일 헤더가 `totalCount` 0·컬럼 1개를
+돌려주고 상세 화면의 제공형태가 REST(국민체육진흥공단 OpenAPI, 실시간)뿐이다(2026-11-29 확인).
 
 TripMate/`kor-travel-map`(구 `python-krtour-map`) 큐레이션 후보로 쓰는 data.go.kr
 파일데이터 자동변환 API도 raw row 보존 형태로 포함합니다.
