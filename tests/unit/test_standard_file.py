@@ -210,6 +210,8 @@ def test_service_without_public_transport_refuses_file() -> None:
         ("parking", "15012896", "PRKPLCE_NO", "prkplce_no"),
         ("museum_art", "15017323", "FCLTY_NM", "fclty_nm"),
         ("tourist_attraction", "15021141", "TRRSRT_NM", "trrsrt_nm"),
+        ("city_park", "15012890", "MANAGE_NO", "manage_no"),
+        ("rural_experience_village", "15013113", "EXPRN_VILAGE_NM", "exprn_vilage_nm"),
     ],
 )
 @respx.mock
@@ -257,3 +259,86 @@ async def test_parking_file_rejects_another_datasets_header() -> None:
     async with DataGoKrClient(max_rps=1000) as client:
         with pytest.raises(ApiErrorResponse, match="FILE_COLUMNS_INVALID"):
             [i async for i in client.parking.iter_file_all()]
+
+
+@respx.mock
+async def test_city_park_file_maps_area_dates_and_facilities() -> None:
+    """도시공원 파일(15012890): 면적은 float, 빈 지정고시일은 None, 시설 원문은 그대로."""
+    header, rows = _case("city_park")
+    respx.get(HEADER_URL).respond(200, json=header)
+    respx.get(DATA_URL).respond(200, json=rows)
+    async with DataGoKrClient(max_rps=1000) as client:
+        items = [i async for i in client.city_park.iter_file_all()]
+    first = items[0]
+    assert first.park_nm == rows[0]["PARK_NM"]
+    assert first.park_se == rows[0]["PARK_SE"]
+    assert first.park_ar == pytest.approx(float(rows[0]["PARK_AR"]))
+    assert first.appn_ntfc_date is not None
+    assert first.mvm_fclty == rows[0]["MVM_FCLTY"]
+    assert first.instt_nm == rows[0]["INSTT_NM"]
+    blank = next(i for i in items if i.raw["APPN_NTFC_DATE"] == "")
+    assert blank.appn_ntfc_date is None
+    assert all(i.reference_date is not None for i in items)
+
+
+@respx.mock
+async def test_rural_village_file_maps_region_programs_and_area() -> None:
+    """농어촌체험휴양마을 파일(15013113): 시도·시군구·체험 원문, 빈 면적은 None."""
+    header, rows = _case("rural_experience_village")
+    respx.get(HEADER_URL).respond(200, json=header)
+    respx.get(DATA_URL).respond(200, json=rows)
+    async with DataGoKrClient(max_rps=1000) as client:
+        items = [i async for i in client.rural_experience_village.iter_file_all()]
+    assert [i.ctprvn_nm for i in items] == [r["CTPRVN_NM"] for r in rows]
+    assert [i.signgu_nm for i in items] == [r["SIGNGU_NM"] for r in rows]
+    assert [i.exprn_cn for i in items] == [r["EXPRN_CN"] for r in rows]
+    assert all(i.appn_date is not None for i in items)
+    for item, row in zip(items, rows, strict=True):
+        if row["EXPRN_AR"]:
+            assert item.exprn_ar == pytest.approx(float(row["EXPRN_AR"]))
+        else:
+            assert item.exprn_ar is None
+        assert (item.homepage_url or "") == row["HOMEPAGE_URL"]
+
+
+@pytest.mark.parametrize(
+    ("name", "column", "value", "field"),
+    [
+        ("tourist_attraction", "AR", "약 1,000", "ar"),
+        ("tourist_attraction", "ACEPTNC_CO", "1000명", "aceptnc_co"),
+        ("tourist_attraction", "APPN_DATE", "1995년", "appn_date"),
+        ("city_park", "PARK_AR", "미상", "park_ar"),
+        ("city_park", "APPN_NTFC_DATE", "2010.5.13.", "appn_ntfc_date"),
+        ("rural_experience_village", "EXPRN_AR", "약 3ha", "exprn_ar"),
+        ("rural_experience_village", "LATITUDE", "N/A", "latitude"),
+    ],
+)
+@respx.mock
+async def test_free_form_values_keep_the_row_in_new_files(
+    name: str, column: str, value: str, field: str,
+) -> None:
+    """지자체 입력 숫자·날짜의 자유 표기 하나가 파일 전체를 거부하지 않는다(원문은 raw)."""
+    header, rows = _case(name)
+    rows[0][column] = value
+    respx.get(HEADER_URL).respond(200, json=header)
+    respx.get(DATA_URL).respond(200, json=rows)
+    async with DataGoKrClient(max_rps=1000) as client:
+        items = [i async for i in getattr(client, name).iter_file_all()]
+    assert len(items) == len(rows)
+    assert getattr(items[0], field) is None
+    assert items[0].raw[column] == value
+
+
+def test_client_exposes_new_standard_services_and_catalog() -> None:
+    from datagokr import (
+        CITY_PARK_ENDPOINT,
+        RURAL_EXPERIENCE_VILLAGE_ENDPOINT,
+        get_api_catalog_entry,
+    )
+
+    assert CITY_PARK_ENDPOINT == "tn_pubr_public_cty_park_info_api"
+    assert RURAL_EXPERIENCE_VILLAGE_ENDPOINT == "tn_pubr_public_frhl_exprn_vilage_api"
+    assert get_api_catalog_entry("city_park").service_attr == "city_park"
+    village = get_api_catalog_entry("rural_experience_village")
+    assert village.service_attr == "rural_experience_village"
+    assert village.endpoint == RURAL_EXPERIENCE_VILLAGE_ENDPOINT

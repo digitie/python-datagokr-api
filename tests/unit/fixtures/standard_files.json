@@ -161,7 +161,7 @@
    }
   ]
  },
- "_comment": "2026-11-09 공공데이터포털 공개 파일 경로(download/columList.json·standard.json, 서비스키 없음)의 실제 응답에서 header 핵심 필드와 행 일부를 옮겼다. 실측 totalCount: 전통시장 1393, 지역특화거리 274. 2026-11-10 추가: 주차장(15012896) 18994, 박물관미술관(15017323) 1070, 관광지(15021141) 897.",
+ "_comment": "2026-11-09 공공데이터포털 공개 파일 경로(download/columList.json·standard.json, 서비스키 없음)의 실제 응답에서 header 핵심 필드와 행 일부를 옮겼다. 실측 totalCount: 전통시장 1393, 지역특화거리 274. 2026-11-10 추가: 주차장(15012896) 18994, 박물관미술관(15017323) 1070, 관광지(15021141) 897. 2026-11-29 추가: 도시공원(15012890) 18376, 농어촌체험휴양마을(15013113) 1261(대표자명은 비웠다).",
  "parking": {
   "header": {
    "totalCount": 18994,
@@ -544,6 +544,196 @@
     "TRRSRT_NM": "새남터 순교성지",
     "PHONE_NUMBER": "070-8672-0327",
     "LATITUDE": "37.52512658"
+   }
+  ]
+ },
+ "city_park": {
+  "header": {
+   "totalCount": 18376,
+   "tableVO": {
+    "publicDataPk": "15012890",
+    "svcTableNm": "tn_pubr_public_cty_park_info_svc",
+    "colNmList": [
+     "MANAGE_NO",
+     "PARK_NM",
+     "PARK_SE",
+     "RDNMADR",
+     "LNMADR",
+     "LATITUDE",
+     "LONGITUDE",
+     "PARK_AR",
+     "MVM_FCLTY",
+     "AMSMT_FCLTY",
+     "CNVNNC_FCLTY",
+     "CLTR_FCLTY",
+     "ETC_FCLTY",
+     "APPN_NTFC_DATE",
+     "INSTITUTION_NM",
+     "PHONE_NUMBER",
+     "REFERENCE_DATE"
+    ]
+   }
+  },
+  "rows": [
+   {
+    "PARK_AR": "171277",
+    "PARK_SE": "근린공원",
+    "REFERENCE_DATE": "2026-09-22",
+    "ETC_FCLTY": "",
+    "MANAGE_NO": "11170-00001",
+    "LONGITUDE": "126.959255",
+    "RDNMADR": "서울특별시 용산구 임정로 26",
+    "MVM_FCLTY": "운동장+배드민턴장+게이트볼장 등",
+    "CNVNNC_FCLTY": "주차장+매점+화장실+음수대 등",
+    "APPN_NTFC_DATE": "1940-03-12",
+    "PARK_NM": "효창공원",
+    "INSTITUTION_NM": "서울특별시 용산구청",
+    "INSTT_NM": "서울특별시 용산구",
+    "AMSMT_FCLTY": "조합놀이대+그네 등",
+    "INSTT_CODE": "3020000",
+    "LNMADR": "서울특별시 용산구 효창동 255",
+    "PHONE_NUMBER": "02-2199-7594",
+    "LATITUDE": "37.544278",
+    "CLTR_FCLTY": "동상+탑기념비"
+   },
+   {
+    "PARK_AR": "842",
+    "PARK_SE": "어린이공원",
+    "REFERENCE_DATE": "2026-09-22",
+    "ETC_FCLTY": "",
+    "MANAGE_NO": "11170-00026",
+    "LONGITUDE": "126.9698073",
+    "RDNMADR": "",
+    "MVM_FCLTY": "",
+    "CNVNNC_FCLTY": "",
+    "APPN_NTFC_DATE": "2003-06-30",
+    "PARK_NM": "문배어린이공원",
+    "INSTITUTION_NM": "서울특별시 용산구청",
+    "INSTT_NM": "서울특별시 용산구",
+    "AMSMT_FCLTY": "조합놀이대+그네 등",
+    "INSTT_CODE": "3020000",
+    "LNMADR": "서울특별시 용산구 문배동 24-1",
+    "PHONE_NUMBER": "02-2199-7605",
+    "LATITUDE": "37.536628",
+    "CLTR_FCLTY": ""
+   },
+   {
+    "PARK_AR": "344",
+    "PARK_SE": "소공원",
+    "REFERENCE_DATE": "2026-09-22",
+    "ETC_FCLTY": "",
+    "MANAGE_NO": "30140-00038",
+    "LONGITUDE": "127.4305306",
+    "RDNMADR": "",
+    "MVM_FCLTY": "",
+    "CNVNNC_FCLTY": "",
+    "APPN_NTFC_DATE": "",
+    "PARK_NM": "부사1",
+    "INSTITUTION_NM": "대전광역시 중구청",
+    "INSTT_NM": "대전광역시 중구",
+    "AMSMT_FCLTY": "",
+    "INSTT_CODE": "3650000",
+    "LNMADR": "대전광역시 중구 부사동 575-8",
+    "PHONE_NUMBER": "042-606-6603",
+    "LATITUDE": "36.31208001",
+    "CLTR_FCLTY": ""
+   }
+  ]
+ },
+ "rural_experience_village": {
+  "header": {
+   "totalCount": 1261,
+   "tableVO": {
+    "publicDataPk": "15013113",
+    "svcTableNm": "tn_pubr_public_frhl_exprn_vilage_svc",
+    "colNmList": [
+     "EXPRN_VILAGE_NM",
+     "CTPRVN_NM",
+     "SIGNGU_NM",
+     "EXPRN_SE",
+     "EXPRN_CN",
+     "HOLD_FCLTY",
+     "EXPRN_AR",
+     "EXPRN_PIC_URL",
+     "RDNMADR",
+     "LNMADR",
+     "RPRSNTV_NM",
+     "PHONE_NUMBER",
+     "APPN_DATE",
+     "HOMEPAGE_URL",
+     "INSTITUTION_NM",
+     "LATITUDE",
+     "LONGITUDE",
+     "REFERENCE_DATE"
+    ]
+   }
+  },
+  "rows": [
+   {
+    "REFERENCE_DATE": "2026-09-08",
+    "APPN_DATE": "2013-08-13",
+    "LONGITUDE": "126.5806798",
+    "HOLD_FCLTY": "갯벌체험장+해수욕장",
+    "RDNMADR": "전남광주통합특별시 해남군 송지면 사구미길 20",
+    "EXPRN_CN": "갯벌체험(바지락)+어업체험(고둥잡기+후릿그물)+공예체험(전복화분만들기)",
+    "INSTITUTION_NM": "한국어촌어항공단",
+    "INSTT_NM": "한국어촌어항공단",
+    "EXPRN_AR": "",
+    "INSTT_CODE": "B553968",
+    "EXPRN_VILAGE_NM": "사구어촌체험휴양마을",
+    "HOMEPAGE_URL": "https://cms.seantour.com/JN022/index.do",
+    "SIGNGU_NM": "해남군",
+    "EXPRN_SE": "어촌생활체험+만들기체험+자연생태체험",
+    "LNMADR": "",
+    "PHONE_NUMBER": "061-533-5088",
+    "RPRSNTV_NM": "",
+    "LATITUDE": "34.32146096",
+    "EXPRN_PIC_URL": "https://www.seantour.kr/vill/VILL_0000000016/JF_00000000000003303/VILL_0000000016/0FE451FF7F184E0B90D0606E5B35E12D.jpg",
+    "CTPRVN_NM": "전남광주통합특별시"
+   },
+   {
+    "REFERENCE_DATE": "2026-09-22",
+    "APPN_DATE": "2017-10-24",
+    "LONGITUDE": "128.3167245",
+    "HOLD_FCLTY": "",
+    "RDNMADR": "경상북도 문경시 동로면 노은1길 26",
+    "EXPRN_CN": "도예수강+오미자청만들기+오미자청담기+오미자따기+사과따기+도자기핸드페인팅+도예체험",
+    "INSTITUTION_NM": "경상북도 문경시청",
+    "INSTT_NM": "한국농어촌공사",
+    "EXPRN_AR": "",
+    "INSTT_CODE": "B552149",
+    "EXPRN_VILAGE_NM": "문경오미자권역마을",
+    "HOMEPAGE_URL": "",
+    "SIGNGU_NM": "문경시",
+    "EXPRN_SE": "만들기체험+기타(영농체험+먹거리체험)",
+    "LNMADR": "",
+    "PHONE_NUMBER": "",
+    "RPRSNTV_NM": "",
+    "LATITUDE": "36.76980968",
+    "EXPRN_PIC_URL": "",
+    "CTPRVN_NM": "경상북도"
+   },
+   {
+    "REFERENCE_DATE": "2026-09-08",
+    "APPN_DATE": "2015-05-14",
+    "LONGITUDE": "128.8276622",
+    "HOLD_FCLTY": "",
+    "RDNMADR": "부산광역시 강서구 가덕해안로1207번길 9-2",
+    "EXPRN_CN": "숭어들이체험+선상낚시+해상관광",
+    "INSTITUTION_NM": "한국어촌어항공단",
+    "INSTT_NM": "한국어촌어항공단",
+    "EXPRN_AR": "425000",
+    "INSTT_CODE": "B553968",
+    "EXPRN_VILAGE_NM": "대항어촌체험휴양마을",
+    "HOMEPAGE_URL": "https://cms.seantour.com/GN034/index.do",
+    "SIGNGU_NM": "통영시",
+    "EXPRN_SE": "어촌생활체험+레포츠",
+    "LNMADR": "",
+    "PHONE_NUMBER": "",
+    "RPRSNTV_NM": "",
+    "LATITUDE": "35.01166909",
+    "EXPRN_PIC_URL": "https://www.seantour.kr/vill/VILL_0000000026/JF_00000000000003222/VILL_0000000026/CA9076C337BF47E89EECDD00ACEE44DA.jpg",
+    "CTPRVN_NM": "경상남도"
    }
   ]
  }

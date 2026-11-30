@@ -185,6 +185,25 @@ class PublicTouristAttraction(StandardItem):
     institution_nm: str | None = Field(default=None, alias="institutionNm")
     reference_date: date | None = Field(default=None, alias="referenceDate")
     instt_code: str | None = None
+    instt_nm: str | None = None
+    """제공기관명 — 공개 파일에만 있다."""
+
+    # 공개 파일은 기형 행 하나로 전체를 거부한다. 면적·수용인원·주차면수·날짜는 지자체가 직접
+    # 입력한 값이라 비숫자·비ISO 표기가 행 전체를 버리게 두지 않는다(원문은 raw).
+    @field_validator("aceptnc_co", "prkplce_co", mode="before")
+    @classmethod
+    def _lenient_int(cls, value: Any) -> Any:
+        return _lenient_int_value(value)
+
+    @field_validator("latitude", "longitude", "ar", mode="before")
+    @classmethod
+    def _lenient_float(cls, value: Any) -> Any:
+        return _lenient_float_value(value)
+
+    @field_validator("appn_date", "reference_date", mode="before")
+    @classmethod
+    def _lenient_date(cls, value: Any) -> Any:
+        return _lenient_date_value(value)
 
 
 class PublicSpecialStreet(StandardItem):
@@ -240,6 +259,25 @@ def _lenient_float_value(value: Any) -> Any:
     return value
 
 
+_DATE_FORMATS = ("%Y-%m-%d", "%Y%m%d", "%Y.%m.%d", "%Y/%m/%d")
+
+
+def _lenient_date_value(value: Any) -> Any:
+    """ISO·``YYYYMMDD``·점·빗금 표기 날짜. 그 밖의 문자열은 None(원문은 raw)."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        for fmt in _DATE_FORMATS:
+            try:
+                return datetime.strptime(text, fmt).date()
+            except ValueError:
+                continue
+    return None
+
+
 class PublicTraditionalMarket(StandardItem):
     """전국전통시장표준데이터(15012894) 1행. 필드명은 공식 응답 명세 그대로다.
 
@@ -284,18 +322,98 @@ class PublicTraditionalMarket(StandardItem):
     @classmethod
     def _lenient_date(cls, value: Any) -> Any:
         # 데이터기준일자가 ISO 형식이 아니어도 행을 버리지 않는다(원문은 raw).
-        if isinstance(value, datetime):
-            return value.date()
-        if isinstance(value, date):
-            return value
-        if isinstance(value, str):
-            text = value.strip()
-            for fmt in ("%Y-%m-%d", "%Y%m%d", "%Y.%m.%d", "%Y/%m/%d"):
-                try:
-                    return datetime.strptime(text, fmt).date()
-                except ValueError:
-                    continue
-        return None
+        return _lenient_date_value(value)
+
+
+class PublicCityPark(StandardItem):
+    """전국도시공원정보표준데이터(15012890) 1행. 필드명은 공식 응답 명세 그대로다.
+
+    ``manage_no``(관리번호, ``시군구코드-순번``)가 있지만 공개 파일에서 유일하지 않다 —
+    2026-11-29 실측 18,376행 중 고유 16,996개(행정구역 통합으로 옛·새 제공기관이 같은 공원을
+    함께 싣거나, 한 기관이 같은 번호를 여러 공원에 쓴다). 자연키 충돌 규칙은 소비자가 정한다.
+    """
+
+    manage_no: str | None = Field(default=None, alias="manageNo")
+    park_nm: str | None = Field(default=None, alias="parkNm")
+    park_se: str | None = Field(default=None, alias="parkSe")
+    """공원구분(어린이공원·근린공원·소공원·문화공원·수변공원 …)."""
+    rdnmadr: str | None = None
+    lnmadr: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    park_ar: float | None = Field(default=None, alias="parkAr")
+    """공원면적(㎡)."""
+    mvm_fclty: str | None = Field(default=None, alias="mvmFclty")
+    """공원보유시설(운동시설)."""
+    amsmt_fclty: str | None = Field(default=None, alias="amsmtFclty")
+    """공원보유시설(유희시설)."""
+    cnvnnc_fclty: str | None = Field(default=None, alias="cnvnncFclty")
+    """공원보유시설(편익시설)."""
+    cltr_fclty: str | None = Field(default=None, alias="cltrFclty")
+    """공원보유시설(교양시설)."""
+    etc_fclty: str | None = Field(default=None, alias="etcFclty")
+    """공원보유시설(기타시설)."""
+    appn_ntfc_date: date | None = Field(default=None, alias="appnNtfcDate")
+    """지정고시일."""
+    institution_nm: str | None = Field(default=None, alias="institutionNm")
+    phone_number: str | None = Field(default=None, alias="phoneNumber")
+    reference_date: date | None = Field(default=None, alias="referenceDate")
+    instt_code: str | None = None
+    instt_nm: str | None = None
+
+    @field_validator("latitude", "longitude", "park_ar", mode="before")
+    @classmethod
+    def _lenient_float(cls, value: Any) -> Any:
+        return _lenient_float_value(value)
+
+    @field_validator("appn_ntfc_date", "reference_date", mode="before")
+    @classmethod
+    def _lenient_date(cls, value: Any) -> Any:
+        return _lenient_date_value(value)
+
+
+class PublicRuralExperienceVillage(StandardItem):
+    """전국농어촌체험휴양마을표준데이터(15013113) 1행. 필드명은 공식 응답 명세 그대로다.
+
+    관리번호 컬럼이 없고 ``instt_code``는 두 기관(한국농어촌공사·한국어촌어항공단)뿐이다 —
+    호출자는 마을명과 시도·시군구로 자연키를 만든다. ``rprsntv_nm``(대표자명)은 개인 이름이다.
+    """
+
+    exprn_vilage_nm: str | None = Field(default=None, alias="exprnVilageNm")
+    ctprvn_nm: str | None = Field(default=None, alias="ctprvnNm")
+    signgu_nm: str | None = Field(default=None, alias="signguNm")
+    exprn_se: str | None = Field(default=None, alias="exprnSe")
+    """체험프로그램구분(``+`` 구분 원문)."""
+    exprn_cn: str | None = Field(default=None, alias="exprnCn")
+    """체험프로그램명(``+`` 구분 원문)."""
+    hold_fclty: str | None = Field(default=None, alias="holdFclty")
+    """보유시설정보."""
+    exprn_ar: float | None = Field(default=None, alias="exprnAr")
+    """체험휴양마을면적."""
+    exprn_pic_url: str | None = Field(default=None, alias="exprnPicUrl")
+    rdnmadr: str | None = None
+    lnmadr: str | None = None
+    rprsntv_nm: str | None = Field(default=None, alias="rprsntvNm")
+    phone_number: str | None = Field(default=None, alias="phoneNumber")
+    appn_date: date | None = Field(default=None, alias="appnDate")
+    """지정일자."""
+    homepage_url: str | None = Field(default=None, alias="homepageUrl")
+    institution_nm: str | None = Field(default=None, alias="institutionNm")
+    latitude: float | None = None
+    longitude: float | None = None
+    reference_date: date | None = Field(default=None, alias="referenceDate")
+    instt_code: str | None = None
+    instt_nm: str | None = None
+
+    @field_validator("latitude", "longitude", "exprn_ar", mode="before")
+    @classmethod
+    def _lenient_float(cls, value: Any) -> Any:
+        return _lenient_float_value(value)
+
+    @field_validator("appn_date", "reference_date", mode="before")
+    @classmethod
+    def _lenient_date(cls, value: Any) -> Any:
+        return _lenient_date_value(value)
 
 
 class PublicCulturalFestival(StandardItem):

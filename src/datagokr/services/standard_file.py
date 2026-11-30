@@ -5,7 +5,9 @@
 않는다 — 활용신청하지 않은 키가 Open API에서 403을 받는 dataset도 여기서는 받는다
 (2026-11-09 실측: 전통시장 1,393행·지역특화거리 274행).
 
-주차장·박물관미술관·관광지 파일도 같은 경로·같은 검산 규칙을 쓴다(2026-11-10): 선언
+주차장·박물관미술관·관광지 파일도 같은 경로·같은 검산 규칙을 쓴다(2026-11-10). 도시공원·
+농어촌체험휴양마을도 같다(2026-11-29). 전국체육시설표준데이터(15096288)는 이 경로에 파일이 없다
+(``totalCount`` 0, 컬럼 1개 — 제공형태가 REST뿐이다). 선언
 건수가 0이거나 포털 다운로드 상한(5만 건)에 닿으면 거부, 페이지 길이가 선언과 다르면 거부,
 순회 전후 메타데이터가 바뀌면 거부. 소비자는 전체 순회가 끝난 뒤에만 게시(은퇴 포함)한다.
 
@@ -79,6 +81,30 @@ TOURIST_ATTRACTION_FILE = StandardFileSpec(
     dataset_id="15021141",
     table_name="tn_pubr_public_trrsrt_svc",
     required_columns=frozenset({"TRRSRT_NM", "RDNMADR", "LNMADR", "LATITUDE", "LONGITUDE"}),
+)
+# 2026-11-29 실측 — 도시공원 18,376행(관리번호 고유 16,996개)·농어촌체험휴양마을 1,261행.
+# 두 파일 행에도 ``colNmList``에 없는 ``INSTT_CODE``·``INSTT_NM``이 실린다.
+CITY_PARK_FILE = StandardFileSpec(
+    dataset_id="15012890",
+    table_name="tn_pubr_public_cty_park_info_svc",
+    required_columns=frozenset(
+        {"MANAGE_NO", "PARK_NM", "PARK_SE", "RDNMADR", "LNMADR", "LATITUDE", "LONGITUDE"}
+    ),
+)
+RURAL_EXPERIENCE_VILLAGE_FILE = StandardFileSpec(
+    dataset_id="15013113",
+    table_name="tn_pubr_public_frhl_exprn_vilage_svc",
+    required_columns=frozenset(
+        {
+            "EXPRN_VILAGE_NM",
+            "CTPRVN_NM",
+            "SIGNGU_NM",
+            "RDNMADR",
+            "LNMADR",
+            "LATITUDE",
+            "LONGITUDE",
+        }
+    ),
 )
 
 
@@ -198,11 +224,13 @@ class StandardFileSource(Generic[T]):
 
 
 __all__ = [
+    "CITY_PARK_FILE",
     "DATA_URL",
     "FILE_ROW_LIMIT",
     "HEADER_URL",
     "MUSEUM_ART_GALLERY_FILE",
     "PARKING_LOT_FILE",
+    "RURAL_EXPERIENCE_VILLAGE_FILE",
     "SPECIAL_STREET_FILE",
     "TOURIST_ATTRACTION_FILE",
     "TRADITIONAL_MARKET_FILE",

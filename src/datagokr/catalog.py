@@ -20,9 +20,11 @@ from datagokr.services.openapi import (
     KWATER_SLUICE_TEN_MINUTE_ENDPOINT,
 )
 from datagokr.services.standard import (
+    CITY_PARK_ENDPOINT,
     CULTURAL_FESTIVAL_ENDPOINT,
     MUSEUM_ART_GALLERY_ENDPOINT,
     PARKING_LOT_ENDPOINT,
+    RURAL_EXPERIENCE_VILLAGE_ENDPOINT,
     SPECIAL_STREET_ENDPOINT,
     TOURIST_ATTRACTION_ENDPOINT,
     TRADITIONAL_MARKET_ENDPOINT,
@@ -125,7 +127,7 @@ def _std(
     endpoint: str,
     service_attr: str,
 ) -> ApiCatalogEntry:
-    """표준데이터 6종처럼 파일링/응답형식이 균일한 항목을 위한 축약 생성자."""
+    """표준데이터 8종처럼 파일링/응답형식이 균일한 항목을 위한 축약 생성자."""
 
     return ApiCatalogEntry(
         key=key,
@@ -250,6 +252,28 @@ _CATALOG_ROWS: Final[tuple[ApiCatalogEntry, ...]] = (
         ),
         endpoint=TRADITIONAL_MARKET_ENDPOINT,
         service_attr="traditional_market",
+    ),
+    _std(
+        "city_park",
+        title="전국도시공원정보표준데이터",
+        description_lines=(
+            "전국 도시공원의 위치와 보유시설 표준 데이터를 조회합니다.",
+            "리스트 응답이며 각 항목은 관리번호, 공원명, 공원구분, 위경도, 면적, "
+            "운동·유희·편익·교양시설, 지정고시일 등을 포함합니다.",
+        ),
+        endpoint=CITY_PARK_ENDPOINT,
+        service_attr="city_park",
+    ),
+    _std(
+        "rural_experience_village",
+        title="전국농어촌체험휴양마을표준데이터",
+        description_lines=(
+            "전국 농어촌체험휴양마을의 위치와 체험프로그램 표준 데이터를 조회합니다.",
+            "리스트 응답이며 각 항목은 마을명, 시도·시군구, 체험프로그램 구분·내용, 보유시설, "
+            "위경도, 지정일자 등을 포함합니다.",
+        ),
+        endpoint=RURAL_EXPERIENCE_VILLAGE_ENDPOINT,
+        service_attr="rural_experience_village",
     ),
     _file_data("datagokr_seoul_bookstores"),
     _file_data("datagokr_gyeonggi_muslim_friendly_restaurants"),

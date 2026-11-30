@@ -8,9 +8,11 @@ from pydantic import TypeAdapter, ValidationError
 from datagokr.config import DEFAULT_MAX_PAGE_SIZE
 from datagokr.exceptions import ApiErrorResponse
 from datagokr.models import (
+    PublicCityPark,
     PublicCulturalFestival,
     PublicMuseumArtGallery,
     PublicParkingLot,
+    PublicRuralExperienceVillage,
     PublicSpecialStreet,
     PublicTouristAttraction,
     PublicTraditionalMarket,
@@ -19,8 +21,10 @@ from datagokr.models import (
 )
 from datagokr.services import pagination
 from datagokr.services.standard_file import (
+    CITY_PARK_FILE,
     MUSEUM_ART_GALLERY_FILE,
     PARKING_LOT_FILE,
+    RURAL_EXPERIENCE_VILLAGE_FILE,
     SPECIAL_STREET_FILE,
     TOURIST_ATTRACTION_FILE,
     TRADITIONAL_MARKET_FILE,
@@ -35,6 +39,8 @@ TOURIST_ATTRACTION_ENDPOINT = "tn_pubr_public_trrsrt_api"
 CULTURAL_FESTIVAL_ENDPOINT = "tn_pubr_public_cltur_fstvl_api"
 SPECIAL_STREET_ENDPOINT = "tn_pubr_public_area_spcliz_stret_api"
 TRADITIONAL_MARKET_ENDPOINT = "tn_pubr_public_trdit_mrkt_api"
+CITY_PARK_ENDPOINT = "tn_pubr_public_cty_park_info_api"
+RURAL_EXPERIENCE_VILLAGE_ENDPOINT = "tn_pubr_public_frhl_exprn_vilage_api"
 
 DEFAULT_MAX_PAGES = 10_000
 
@@ -221,6 +227,36 @@ class TraditionalMarketService(StandardFileBackedService[PublicTraditionalMarket
             endpoint=TRADITIONAL_MARKET_ENDPOINT,
             model_type=PublicTraditionalMarket,
             file_spec=TRADITIONAL_MARKET_FILE,
+            public_transport=public_transport,
+        )
+
+
+class CityParkService(StandardFileBackedService[PublicCityPark]):
+    """전국도시공원정보표준데이터(15012890). Open API는 키마다 활용신청이 필요하다."""
+
+    def __init__(
+        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+    ) -> None:
+        super().__init__(
+            transport=transport,
+            endpoint=CITY_PARK_ENDPOINT,
+            model_type=PublicCityPark,
+            file_spec=CITY_PARK_FILE,
+            public_transport=public_transport,
+        )
+
+
+class RuralExperienceVillageService(StandardFileBackedService[PublicRuralExperienceVillage]):
+    """전국농어촌체험휴양마을표준데이터(15013113). Open API는 키마다 활용신청이 필요하다."""
+
+    def __init__(
+        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+    ) -> None:
+        super().__init__(
+            transport=transport,
+            endpoint=RURAL_EXPERIENCE_VILLAGE_ENDPOINT,
+            model_type=PublicRuralExperienceVillage,
+            file_spec=RURAL_EXPERIENCE_VILLAGE_FILE,
             public_transport=public_transport,
         )
 
