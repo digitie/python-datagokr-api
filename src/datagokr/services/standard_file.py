@@ -27,6 +27,12 @@ from typing import Any, Generic, TypeVar
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 
+from datagokr._schema_drift import (
+    SchemaDriftMode,
+    check_schema_drift,
+    expected_fields,
+    validate_mode,
+)
 from datagokr.exceptions import ApiErrorResponse
 from datagokr.models import StandardItem, StandardPage
 from datagokr.transport import AsyncTransport
@@ -151,11 +157,20 @@ class StandardFileSource(Generic[T]):
     """표준데이터 포털 공개 파일을 typed 페이지로 순회한다(서비스키를 보내지 않는다)."""
 
     def __init__(
-        self, *, transport: AsyncTransport, spec: StandardFileSpec, model_type: type[T],
+        self,
+        *,
+        transport: AsyncTransport,
+        spec: StandardFileSpec,
+        model_type: type[T],
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         self._transport = transport
         self.spec = spec
         self._adapter: TypeAdapter[T] = TypeAdapter(model_type)
+        self._schema_drift = validate_mode(schema_drift)
+        # 파일 행은 빈 값도 키로 싣는다(2026-12-02 실측 7종 — 모델 필드 전부가 모든 행에 있다).
+        # 그래서 선택 필드 없이 모델 필드 전부를 기대한다.
+        self._fields = expected_fields(model_type)
 
     async def iter_pages(
         self, *, num_of_rows: int = MAX_FILE_PAGE_SIZE, max_pages: int | None = None,
@@ -195,14 +210,18 @@ class StandardFileSource(Generic[T]):
             ):
                 got = len(raw) if isinstance(raw, list) else type(raw).__name__
                 raise _error("FILE_PAGE_INCOMPLETE", spec, f"page {page_no}: {got}/{expected}")
+            rows = [{str(key).lower(): value for key, value in row.items()} for row in raw]
+            check_schema_drift(
+                rows,
+                endpoint=f"{DATA_URL} ({spec.dataset_id} page {page_no})",
+                fields=self._fields,
+                mode=self._schema_drift,
+            )
             items: list[T] = []
-            for index, row in enumerate(raw):
+            for index, (row, lowered) in enumerate(zip(raw, rows, strict=True)):
                 try:
                     items.append(
-                        self._adapter.validate_python(
-                            {**{str(key).lower(): value for key, value in row.items()},
-                             "raw": dict(row)}
-                        )
+                        self._adapter.validate_python({**lowered, "raw": dict(row)})
                     )
                 except PydanticValidationError:
                     raise _error(

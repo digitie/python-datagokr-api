@@ -1,0 +1,509 @@
+{
+ "_comment": "2026-12-02 TAGO 실제 응답(읽기 전용 GET). 키는 지웠고 항목은 앞 5개만 남겼다(totalCount는 원본 값).",
+ "exp_city": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "cityCode": "11",
+       "cityName": "서울특별시"
+      },
+      {
+       "cityCode": "12",
+       "cityName": "세종특별시"
+      },
+      {
+       "cityCode": "21",
+       "cityName": "부산광역시"
+      },
+      {
+       "cityCode": "22",
+       "cityName": "대구광역시"
+      },
+      {
+       "cityCode": "23",
+       "cityName": "인천광역시"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "exp_grade": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "gradeId": "1",
+       "gradeNm": "우등"
+      },
+      {
+       "gradeId": "2",
+       "gradeNm": "고속"
+      },
+      {
+       "gradeId": "3",
+       "gradeNm": "심야우등"
+      },
+      {
+       "gradeId": "4",
+       "gradeNm": "심야고속"
+      },
+      {
+       "gradeId": "5",
+       "gradeNm": "일반"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "exp_terminal": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "terminalId": "NAEK010",
+       "terminalNm": "서울경부"
+      },
+      {
+       "terminalId": "NAEK020",
+       "terminalNm": "센트럴시티(서울)"
+      },
+      {
+       "terminalId": "NAEK021",
+       "terminalNm": "센트럴시티(서울)"
+      },
+      {
+       "terminalId": "NAEK030",
+       "terminalNm": "동서울"
+      },
+      {
+       "terminalId": "NAEK031",
+       "terminalNm": "동서울"
+      }
+     ]
+    },
+    "numOfRows": 5,
+    "pageNo": 1,
+    "totalCount": 457
+   }
+  }
+ },
+ "exp_timetable": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "routeId": "NAEK010300",
+       "depPlaceNm": "서울경부",
+       "arrPlaceNm": "대전복합",
+       "depPlandTime": 202612020600,
+       "arrPlandTime": 202612020800,
+       "charge": 18100,
+       "gradeNm": "우등"
+      },
+      {
+       "routeId": "NAEK010300",
+       "depPlaceNm": "서울경부",
+       "arrPlaceNm": "대전복합",
+       "depPlandTime": 202612020620,
+       "arrPlandTime": 202612020820,
+       "charge": 12400,
+       "gradeNm": "고속"
+      },
+      {
+       "routeId": "NAEK010300",
+       "depPlaceNm": "서울경부",
+       "arrPlaceNm": "대전복합",
+       "depPlandTime": 202612020640,
+       "arrPlandTime": 202612020840,
+       "charge": 18100,
+       "gradeNm": "우등"
+      },
+      {
+       "routeId": "NAEK010300",
+       "depPlaceNm": "서울경부",
+       "arrPlaceNm": "대전복합",
+       "depPlandTime": 202612020700,
+       "arrPlandTime": 202612020900,
+       "charge": 18800,
+       "gradeNm": "프리미엄"
+      },
+      {
+       "routeId": "NAEK010300",
+       "depPlaceNm": "서울경부",
+       "arrPlaceNm": "대전복합",
+       "depPlandTime": 202612020720,
+       "arrPlandTime": 202612020920,
+       "charge": 12400,
+       "gradeNm": "고속"
+      }
+     ]
+    },
+    "numOfRows": 5,
+    "pageNo": 1,
+    "totalCount": 63
+   }
+  }
+ },
+ "sub_terminal": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "terminalId": "NAI0162503",
+       "cityName": "서울특별시",
+       "terminalNm": "수락산역(직통)"
+      },
+      {
+       "terminalId": "NAI0215101",
+       "cityName": "서울특별시",
+       "terminalNm": "상봉"
+      },
+      {
+       "terminalId": "NAI0456505",
+       "cityName": "서울특별시",
+       "terminalNm": "동대문 디자인플라자(DDP)"
+      },
+      {
+       "terminalId": "NAI0496801",
+       "cityName": "서울특별시",
+       "terminalNm": "광나루역"
+      },
+      {
+       "terminalId": "NAI0511601",
+       "cityName": "서울특별시",
+       "terminalNm": "동서울"
+      }
+     ]
+    },
+    "numOfRows": 5,
+    "pageNo": 1,
+    "totalCount": 344
+   }
+  }
+ },
+ "train_city": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "citycode": "11",
+       "cityname": "서울특별시"
+      },
+      {
+       "citycode": "12",
+       "cityname": "세종특별자치시"
+      },
+      {
+       "citycode": "21",
+       "cityname": "부산광역시"
+      },
+      {
+       "citycode": "22",
+       "cityname": "대구광역시"
+      },
+      {
+       "citycode": "23",
+       "cityname": "인천광역시"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "train_class": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "vehiclekndid": "00",
+       "vehiclekndnm": "KTX"
+      },
+      {
+       "vehiclekndid": "01",
+       "vehiclekndnm": "새마을호"
+      },
+      {
+       "vehiclekndid": "02",
+       "vehiclekndnm": "무궁화호"
+      },
+      {
+       "vehiclekndid": "03",
+       "vehiclekndnm": "통근열차"
+      },
+      {
+       "vehiclekndid": "04",
+       "vehiclekndnm": "누리로"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "train_station": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "nodeid": "NAT010000",
+       "nodename": "서울"
+      },
+      {
+       "nodeid": "NAT010091",
+       "nodename": "영등포"
+      },
+      {
+       "nodeid": "NAT130126",
+       "nodename": "청량리"
+      },
+      {
+       "nodeid": "NAT010032",
+       "nodename": "용산"
+      },
+      {
+       "nodeid": "NAT130182",
+       "nodename": "광운대"
+      }
+     ]
+    },
+    "numOfRows": 5,
+    "pageNo": 1,
+    "totalCount": 12
+   }
+  }
+ },
+ "train_timetable": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "trainno": "00251",
+       "traingradename": "KTX-산천",
+       "depplacename": "서울",
+       "arrplacename": "대전",
+       "depplandtime": "20261202050300",
+       "arrplandtime": "20261202060200",
+       "adultcharge": "21600"
+      },
+      {
+       "trainno": "00201",
+       "traingradename": "KTX-산천",
+       "depplacename": "서울",
+       "arrplacename": "대전",
+       "depplandtime": "20261202050300",
+       "arrplandtime": "20261202060200",
+       "adultcharge": "21600"
+      },
+      {
+       "trainno": "00001",
+       "traingradename": "KTX",
+       "depplacename": "서울",
+       "arrplacename": "대전",
+       "depplandtime": "20261202051300",
+       "arrplandtime": "20261202061200",
+       "adultcharge": "21600"
+      },
+      {
+       "trainno": "00003",
+       "traingradename": "KTX",
+       "depplacename": "서울",
+       "arrplacename": "대전",
+       "depplandtime": "20261202052700",
+       "arrplandtime": "20261202063200",
+       "adultcharge": "21600"
+      },
+      {
+       "trainno": "00203",
+       "traingradename": "KTX-산천",
+       "depplacename": "서울",
+       "arrplacename": "대전",
+       "depplandtime": "20261202053800",
+       "arrplandtime": "20261202064700",
+       "adultcharge": "21600"
+      }
+     ]
+    },
+    "numOfRows": 5,
+    "pageNo": 1,
+    "totalCount": 114
+   }
+  }
+ },
+ "sub_city": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "cityCode": "11",
+       "cityName": "서울특별시"
+      },
+      {
+       "cityCode": "12",
+       "cityName": "세종특별시"
+      },
+      {
+       "cityCode": "21",
+       "cityName": "부산광역시"
+      },
+      {
+       "cityCode": "22",
+       "cityName": "대구광역시"
+      },
+      {
+       "cityCode": "23",
+       "cityName": "인천광역시"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "sub_grade": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "gradeId": "IDB",
+       "gradeNm": "프리미엄"
+      },
+      {
+       "gradeId": "IDG",
+       "gradeNm": "일반"
+      },
+      {
+       "gradeId": "IDP",
+       "gradeNm": "우등"
+      },
+      {
+       "gradeId": "IDW",
+       "gradeNm": "주말프리"
+      },
+      {
+       "gradeId": "INB",
+       "gradeNm": "심야프리"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "sub_timetable": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202061500,
+       "arrPlandTime": 20261202072500,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202065500,
+       "arrPlandTime": 20261202080500,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202073500,
+       "arrPlandTime": 20261202084500,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202080000,
+       "arrPlandTime": 20261202091000,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202083000,
+       "arrPlandTime": 20261202094000,
+       "charge": 9400,
+       "gradeNm": "일반"
+      }
+     ]
+    },
+    "numOfRows": 5,
+    "pageNo": 1,
+    "totalCount": 47
+   }
+  }
+ }
+}

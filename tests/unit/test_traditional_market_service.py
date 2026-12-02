@@ -10,6 +10,9 @@ import pytest
 from datagokr import DataGoKrClient, PublicTraditionalMarket, get_api_catalog_entry
 from datagokr.services import TRADITIONAL_MARKET_ENDPOINT, TraditionalMarketService
 
+# 이 파일의 표본 row는 일부 키만 싣는다 — 형식 변경 검사는 test_schema_drift.py가 본다.
+pytestmark = pytest.mark.filterwarnings("ignore::datagokr.SchemaDriftWarning")
+
 _FIXTURE = Path(__file__).parent / "fixtures" / "traditional_market_page.json"
 
 
@@ -40,7 +43,7 @@ def _page(*items: dict[str, Any]) -> bytes:
 
 async def test_traditional_market_parses_recorded_official_rows() -> None:
     transport = FakeTransport(_FIXTURE.read_bytes())
-    service = TraditionalMarketService(transport=transport)
+    service = TraditionalMarketService(schema_drift="warn", transport=transport)
 
     page = await service.list(page_no=1, num_of_rows=100)
 
@@ -99,7 +102,7 @@ async def test_traditional_market_keeps_rows_with_free_form_numbers() -> None:
         "estblYear": "1966년",
         "instt_code": "4211000",
     }
-    service = TraditionalMarketService(transport=FakeTransport(_page(row)))
+    service = TraditionalMarketService(schema_drift="warn", transport=FakeTransport(_page(row)))
 
     page = await service.list()
 
@@ -136,7 +139,7 @@ async def test_traditional_market_never_drops_row_on_bad_scalar(
     field: str, value: Any, attr: str, expected: Any
 ) -> None:
     row = {"mrktNm": "검증시장", field: value}
-    service = TraditionalMarketService(transport=FakeTransport(_page(row)))
+    service = TraditionalMarketService(schema_drift="warn", transport=FakeTransport(_page(row)))
 
     page = await service.list()
 
@@ -166,7 +169,7 @@ async def test_traditional_market_iter_all_walks_pages() -> None:
         json.dumps(first, ensure_ascii=False).encode(),
         json.dumps(second, ensure_ascii=False).encode(),
     )
-    service = TraditionalMarketService(transport=transport)
+    service = TraditionalMarketService(schema_drift="warn", transport=transport)
 
     names = [item.mrkt_nm async for item in service.iter_all(num_of_rows=2)]
 
@@ -175,7 +178,7 @@ async def test_traditional_market_iter_all_walks_pages() -> None:
 
 
 async def test_client_exposes_traditional_market_and_catalog_entry() -> None:
-    async with DataGoKrClient(api_key="key") as client:
+    async with DataGoKrClient(schema_drift="warn", api_key="key") as client:
         assert isinstance(client.traditional_market, TraditionalMarketService)
         assert client.traditional_market.endpoint == TRADITIONAL_MARKET_ENDPOINT
 

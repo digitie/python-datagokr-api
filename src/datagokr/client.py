@@ -6,6 +6,7 @@ from types import TracebackType
 from typing import Any
 
 from datagokr._ratelimit import AsyncTokenBucket
+from datagokr._schema_drift import SchemaDriftMode, validate_mode
 from datagokr.catalog import get_api_catalog_entry
 from datagokr.config import DataGoKrConfig
 from datagokr.debug import DebugRun, debug_error, jsonable, redact_sensitive
@@ -39,7 +40,14 @@ class DataGoKrClient:
         timeout: float | None = None,
         max_rps: float = 5.0,
         rate_limiter: AsyncTokenBucket | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
+        """``schema_drift``: 원천 응답에서 모델 필드의 키가 페이지 전체에서 사라졌을 때의 처리.
+
+        기본 ``"raise"``는 :class:`datagokr.exceptions.SchemaDriftError`를 낸다. ``"warn"``은
+        :class:`datagokr.SchemaDriftWarning`만 내고 계속한다(해당 필드는 ``None``이 된다).
+        """
+        drift = validate_mode(schema_drift)
         self.config = DataGoKrConfig.from_env(
             api_key=api_key,
             base_url=base_url,
@@ -52,33 +60,47 @@ class DataGoKrClient:
             replace(self.config, api_key=None), rate_limiter=self._transport.rate_limiter,
         )
         self.museum_art = MuseumArtGalleryService(
-            transport=self._transport, public_transport=self._public_transport,
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
         )
         self.parking = ParkingLotService(
-            transport=self._transport, public_transport=self._public_transport,
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
         )
         self.tourist_attraction = TouristAttractionService(
-            transport=self._transport, public_transport=self._public_transport,
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
         )
-        self.festival = CulturalFestivalService(transport=self._transport)
+        self.festival = CulturalFestivalService(transport=self._transport, schema_drift=drift)
         self.special_street = SpecialStreetService(
-            transport=self._transport, public_transport=self._public_transport,
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
         )
         self.traditional_market = TraditionalMarketService(
-            transport=self._transport, public_transport=self._public_transport,
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
         )
         self.city_park = CityParkService(
-            transport=self._transport, public_transport=self._public_transport,
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
         )
         self.rural_experience_village = RuralExperienceVillageService(
-            transport=self._transport, public_transport=self._public_transport,
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
         )
         self.file_data = FileDataService(transport=self._transport)
-        self.agri_weather = AgriWeatherService(transport=self._transport)
-        self.kwater_sluice = KwaterSluiceService(transport=self._transport)
-        self.express_bus = TagoExpressBusService(transport=self._transport)
-        self.intercity_bus = TagoIntercityBusService(transport=self._transport)
-        self.train = TagoTrainService(transport=self._transport)
+        self.agri_weather = AgriWeatherService(transport=self._transport, schema_drift=drift)
+        self.kwater_sluice = KwaterSluiceService(transport=self._transport, schema_drift=drift)
+        self.express_bus = TagoExpressBusService(transport=self._transport, schema_drift=drift)
+        self.intercity_bus = TagoIntercityBusService(transport=self._transport, schema_drift=drift)
+        self.train = TagoTrainService(transport=self._transport, schema_drift=drift)
         self.closed = False
 
     async def save_to_local(self, file_path: str, content: bytes) -> None:

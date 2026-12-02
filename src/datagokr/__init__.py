@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datagokr._ratelimit import AsyncTokenBucket
+from datagokr._schema_drift import SchemaDriftMode, SchemaDriftWarning
 from datagokr.catalog import (
     SERVICE_KEY_ENV_NAMES,
     SERVICE_KEY_PARAM,
@@ -18,6 +19,7 @@ from datagokr.debug import (
     redact_sensitive,
     save_fixture,
 )
+from datagokr.exceptions import SchemaDriftError
 from datagokr.models import (
     AgriWeatherObservationStation,
     KwaterSluiceRecord,
@@ -137,6 +139,9 @@ __all__ = [
     "PublicTouristAttraction",
     "PublicTraditionalMarket",
     "RuralExperienceVillageService",
+    "SchemaDriftError",
+    "SchemaDriftMode",
+    "SchemaDriftWarning",
     "SpecialStreetService",
     "StandardPage",
     "TagoBusCity",

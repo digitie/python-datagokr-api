@@ -9,6 +9,28 @@
 
 ### Added
 
+- **원천 형식 변경 감지**: 표준데이터 Open API·포털 공개 파일·TAGO·농업기상·수문 응답마다
+  모델 필드의 키가 페이지 행 **전체에서** 사라졌는지 본다. 사라졌으면
+  `SchemaDriftError`(`ResponseParseError` 하위, `endpoint`·`missing`·`unknown_keys`, 값은 싣지
+  않음)를 낸다. 값이 빈 키·희소 필드·새 키는 정상이다. 기본은 실패이고
+  `DataGoKrClient(schema_drift="warn")`(각 service 생성자에도 같은 인자)으로 경고만 낼 수 있다.
+  실제 응답으로 확인하지 못한 표(표준데이터 Open API 8종·농업기상·수문, 운영 키 403)는
+  미검증(`verified=False`)이라 모드와 무관하게 경고만 낸다. 검증 승격 절차는
+  `datagokr/_schema_drift.py` 모듈 문서. 식별 키(id·이름·운행 시각)는 항상, 값 키(요금·등급·
+  주소 등)는 페이지 행이 3개 이상일 때만 검사한다. 형식 변경은 `datagokr` logger에도 매번
+  WARNING으로 남는다.
+  2026-12-02 실제 응답(공개 파일 7종·TAGO 12종)을 `tests/data/live_2026-12-02/`에 오프라인
+  표본으로 둔다.
+
+### Fixed
+
+- 표준데이터 Open API가 대문자 snake 키(`MANAGE_NO`)를 보내면 필드명으로 맞춰 읽는다 —
+  도시공원 Open API 출력결과 명세가 이 형식이라, 예전에는 모든 필드가 `None`이 될 수 있었다.
+- Open API 페이지의 모든 행이 모델 검증에 실패하면 빈 페이지 대신 `ResponseParseError`를
+  낸다(예전에는 `iter_pages`가 그 자리에서 조용히 끝났다).
+- 선언 건수로는 행이 있어야 하는 페이지에 항목이 없으면(`items` 구조 변경) 빈 페이지 대신
+  `ResponseParseError`를 낸다.
+
 - `DataGoKrClient.city_park`(전국도시공원정보표준데이터 15012890, `PublicCityPark`)와
   `DataGoKrClient.rural_experience_village`(전국농어촌체험휴양마을표준데이터 15013113,
   `PublicRuralExperienceVillage`)를 추가한다. 둘 다 Open API(`tn_pubr_public_cty_park_info_api`·

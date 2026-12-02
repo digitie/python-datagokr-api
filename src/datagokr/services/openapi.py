@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping
 from datetime import date, datetime
 from typing import Any, Generic, TypeVar
 from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
 
+from datagokr._schema_drift import (
+    FieldTable,
+    SchemaDriftMode,
+    check_schema_drift,
+    expected_fields,
+    validate_mode,
+)
 from datagokr.config import DEFAULT_MAX_PAGE_SIZE
 from datagokr.exceptions import ApiErrorResponse, ResponseParseError
 from datagokr.models import (
@@ -69,10 +76,17 @@ class DataGoKrOpenApiService(Generic[T]):
         body_item_keys: tuple[str, ...] = ("item", "items", "row", "data"),
         default_num_of_rows: int = 10,
         strict_tago_response: bool = False,
+        schema_drift: SchemaDriftMode = "raise",
+        optional_fields: Iterable[str] = (),
+        schema_verified: bool = True,
     ) -> None:
         self._transport = transport
         self.endpoint = endpoint
         self._adapter: TypeAdapter[T] = TypeAdapter(model_type)
+        self._schema_drift = validate_mode(schema_drift)
+        self._fields = expected_fields(
+            model_type, optional=optional_fields, verified=schema_verified
+        )
         self._page_no_param = page_no_param
         self._num_rows_param = num_rows_param
         self._response_type_param = response_type_param
@@ -138,11 +152,24 @@ class DataGoKrOpenApiService(Generic[T]):
             remaining = max(0, int(body["totalCount"]) - (page_no - 1) * resolved_num_of_rows)
             if len(raw_items) != min(resolved_num_of_rows, remaining):
                 raise ResponseParseError("TAGO page contradicts its remaining totalCount")
+        declared_total = pagination.optional_int_value(
+            pagination.first(body, "totalCount", "Total_Count", "total_count"),
+        )
+        if (
+            not raw_items
+            and declared_total
+            and declared_total > (page_no - 1) * resolved_num_of_rows
+        ):
+            # 선언 건수로는 이 페이지에 행이 있어야 한다 — items 구조가 바뀌었거나 비었다.
+            raise ResponseParseError(
+                f"{self.endpoint}: totalCount {declared_total} but page {page_no} has no items"
+            )
+        check_schema_drift(
+            raw_items, endpoint=self.endpoint, fields=self._fields, mode=self._schema_drift
+        )
         items = [self._adapter.validate_python({**raw, "raw": dict(raw)}) for raw in raw_items]
         return OpenApiPage[T](
-            total_count=pagination.optional_int_value(
-                pagination.first(body, "totalCount", "Total_Count", "total_count"),
-            ),
+            total_count=declared_total,
             page_no=pagination.int_value(
                 pagination.first(body, "pageNo", "Page_No", "page_no"), page_no
             ),
@@ -179,7 +206,9 @@ class DataGoKrOpenApiService(Generic[T]):
 class AgriWeatherService:
     """농촌진흥청 국립농업과학원 농업기상 OpenAPI facade."""
 
-    def __init__(self, *, transport: AsyncTransport) -> None:
+    def __init__(
+        self, *, transport: AsyncTransport, schema_drift: SchemaDriftMode = "raise",
+    ) -> None:
         self.observation_stations = DataGoKrOpenApiService[AgriWeatherObservationStation](
             transport=transport,
             endpoint=AGRI_WEATHER_STATION_ENDPOINT,
@@ -190,6 +219,9 @@ class AgriWeatherService:
             response_type_value=None,
             body_item_keys=("item", "items", "row"),
             default_num_of_rows=10,
+            schema_drift=schema_drift,
+            # 운영 키 403 — 실제 응답 미확인(2026-12-02). 경고만 낸다.
+            schema_verified=False,
         )
 
     async def station_list(
@@ -214,24 +246,43 @@ class AgriWeatherService:
         )
 
 
+# 응답 행이 댐 코드를 싣지 않을 수 있어 요청 값으로 채운다(``_with_damcode``) — 검사에서 뺀다.
+# 수문 표는 운영 키 403이라 실제 응답 미확인(2026-12-02) — ``schema_verified=False``로 경고만 낸다.
+_KWATER_OPTIONAL = frozenset({"damcode"})
+# 고속버스 터미널 목록은 도시명을 싣지 않는다(2026-12-02 실측: terminalId·terminalNm뿐). 시외버스는
+# 싣는다 — 같은 모델을 쓰므로 고속버스 쪽에서만 뺀다.
+_EXPRESS_TERMINAL_OPTIONAL = frozenset({"city_name"})
+
+
 class KwaterSluiceService:
     """한국수자원공사 수문 운영 정보 OpenAPI facade."""
 
-    def __init__(self, *, transport: AsyncTransport) -> None:
+    def __init__(
+        self, *, transport: AsyncTransport, schema_drift: SchemaDriftMode = "raise",
+    ) -> None:
         self.hourly = DataGoKrOpenApiService[KwaterSluiceRecord](
             transport=transport,
             endpoint=KWATER_SLUICE_HOUR_ENDPOINT,
             model_type=KwaterSluiceRecord,
+            schema_drift=schema_drift,
+            optional_fields=_KWATER_OPTIONAL,
+            schema_verified=False,
         )
         self.ten_minutes = DataGoKrOpenApiService[KwaterSluiceRecord](
             transport=transport,
             endpoint=KWATER_SLUICE_TEN_MINUTE_ENDPOINT,
             model_type=KwaterSluiceRecord,
+            schema_drift=schema_drift,
+            optional_fields=_KWATER_OPTIONAL,
+            schema_verified=False,
         )
         self.daily = DataGoKrOpenApiService[KwaterSluiceRecord](
             transport=transport,
             endpoint=KWATER_SLUICE_DAY_ENDPOINT,
             model_type=KwaterSluiceRecord,
+            schema_drift=schema_drift,
+            optional_fields=_KWATER_OPTIONAL,
+            schema_verified=False,
         )
 
     async def hour_list(
@@ -420,13 +471,18 @@ class _TagoBusService:
         timetable_endpoint: str,
         supports_terminal_city_code: bool,
         supports_bus_grade: bool,
+        schema_drift: SchemaDriftMode = "raise",
+        terminal_optional_fields: Iterable[str] = (),
     ) -> None:
         self.terminals = DataGoKrOpenApiService[TagoBusTerminal](
             transport=transport,
             endpoint=terminal_endpoint,
             model_type=TagoBusTerminal,
             strict_tago_response=True,
+            schema_drift=schema_drift,
+            optional_fields=terminal_optional_fields,
         )
+        self._schema_drift = validate_mode(schema_drift)
         self._transport = transport
         self._city_endpoint = city_endpoint
         self._class_endpoint = class_endpoint
@@ -434,11 +490,14 @@ class _TagoBusService:
         self._supports_bus_grade = supports_bus_grade
         self._city_adapter: TypeAdapter[TagoBusCity] = TypeAdapter(TagoBusCity)
         self._class_adapter: TypeAdapter[TagoBusClass] = TypeAdapter(TagoBusClass)
+        self._city_fields = expected_fields(TagoBusCity)
+        self._class_fields = expected_fields(TagoBusClass)
         self.timetables = DataGoKrOpenApiService[TagoBusTimetable](
             transport=transport,
             endpoint=timetable_endpoint,
             model_type=TagoBusTimetable,
             strict_tago_response=True,
+            schema_drift=schema_drift,
         )
 
     async def terminal_list(
@@ -476,10 +535,14 @@ class _TagoBusService:
         )
 
     async def city_list(self) -> OpenApiPage[TagoBusCity]:
-        return await self._unpaged_reference_list(self._city_endpoint, self._city_adapter)
+        return await self._unpaged_reference_list(
+            self._city_endpoint, self._city_adapter, self._city_fields
+        )
 
     async def class_list(self) -> OpenApiPage[TagoBusClass]:
-        return await self._unpaged_reference_list(self._class_endpoint, self._class_adapter)
+        return await self._unpaged_reference_list(
+            self._class_endpoint, self._class_adapter, self._class_fields
+        )
 
     async def timetable_list(
         self,
@@ -505,9 +568,11 @@ class _TagoBusService:
         )
 
     async def _unpaged_reference_list(
-        self, endpoint: str, adapter: TypeAdapter[T]
+        self, endpoint: str, adapter: TypeAdapter[T], fields: FieldTable
     ) -> OpenApiPage[T]:
-        return await _tago_reference_list(self._transport, endpoint, adapter)
+        return await _tago_reference_list(
+            self._transport, endpoint, adapter, fields=fields, schema_drift=self._schema_drift
+        )
 
     def _validate_service_date(self, service_date: date) -> None:
         return None
@@ -516,7 +581,9 @@ class _TagoBusService:
 class TagoExpressBusService(_TagoBusService):
     """국토교통부 TAGO 고속버스정보(15098522) facade."""
 
-    def __init__(self, *, transport: AsyncTransport) -> None:
+    def __init__(
+        self, *, transport: AsyncTransport, schema_drift: SchemaDriftMode = "raise",
+    ) -> None:
         super().__init__(
             transport=transport,
             terminal_endpoint=EXPRESS_BUS_TERMINAL_ENDPOINT,
@@ -525,13 +592,17 @@ class TagoExpressBusService(_TagoBusService):
             timetable_endpoint=EXPRESS_BUS_TIMETABLE_ENDPOINT,
             supports_terminal_city_code=False,
             supports_bus_grade=True,
+            schema_drift=schema_drift,
+            terminal_optional_fields=_EXPRESS_TERMINAL_OPTIONAL,
         )
 
 
 class TagoIntercityBusService(_TagoBusService):
     """국토교통부 TAGO 시외버스정보(15098541) facade."""
 
-    def __init__(self, *, transport: AsyncTransport) -> None:
+    def __init__(
+        self, *, transport: AsyncTransport, schema_drift: SchemaDriftMode = "raise",
+    ) -> None:
         super().__init__(
             transport=transport,
             terminal_endpoint=INTERCITY_BUS_TERMINAL_ENDPOINT,
@@ -540,6 +611,7 @@ class TagoIntercityBusService(_TagoBusService):
             timetable_endpoint=INTERCITY_BUS_TIMETABLE_ENDPOINT,
             supports_terminal_city_code=True,
             supports_bus_grade=False,
+            schema_drift=schema_drift,
         )
 
     def _validate_service_date(self, service_date: date) -> None:
@@ -561,13 +633,19 @@ def _tago_date(value: date | str) -> tuple[date, str]:
 
 
 async def _tago_reference_list(
-    transport: AsyncTransport, endpoint: str, adapter: TypeAdapter[T]
+    transport: AsyncTransport,
+    endpoint: str,
+    adapter: TypeAdapter[T],
+    *,
+    fields: FieldTable,
+    schema_drift: SchemaDriftMode,
 ) -> OpenApiPage[T]:
     payload = pagination.parse_response(await transport.get(endpoint, params={"_type": "json"}))
     body = _tago_body(payload)
     raw_items = _tago_items(body)
     if "totalCount" in body and int(body["totalCount"]) != len(raw_items):
         raise ResponseParseError("TAGO unpaged response totalCount contradicts its items")
+    check_schema_drift(raw_items, endpoint=endpoint, fields=fields, mode=schema_drift)
     items = [adapter.validate_python({**raw, "raw": dict(raw)}) for raw in raw_items]
     return OpenApiPage[T](total_count=len(items), page_no=1, num_of_rows=len(items), items=items)
 
@@ -575,25 +653,30 @@ async def _tago_reference_list(
 class TagoTrainService:
     """국토교통부 TAGO 열차정보(15098552). 별도 활용신청 권한이 필요하다."""
 
-    def __init__(self, *, transport: AsyncTransport) -> None:
+    def __init__(
+        self, *, transport: AsyncTransport, schema_drift: SchemaDriftMode = "raise",
+    ) -> None:
         self._transport = transport
+        self._schema_drift = validate_mode(schema_drift)
         self.stations = DataGoKrOpenApiService[TagoTrainStation](
             transport=transport, endpoint=TRAIN_STATION_ENDPOINT, model_type=TagoTrainStation,
-            strict_tago_response=True,
+            strict_tago_response=True, schema_drift=schema_drift,
         )
         self.timetables = DataGoKrOpenApiService[TagoTrainTimetable](
             transport=transport, endpoint=TRAIN_TIMETABLE_ENDPOINT, model_type=TagoTrainTimetable,
-            strict_tago_response=True,
+            strict_tago_response=True, schema_drift=schema_drift,
         )
 
     async def city_list(self) -> OpenApiPage[TagoTrainCity]:
         return await _tago_reference_list(
             self._transport, TRAIN_CITY_ENDPOINT, TypeAdapter(TagoTrainCity),
+            fields=expected_fields(TagoTrainCity), schema_drift=self._schema_drift,
         )
 
     async def class_list(self) -> OpenApiPage[TagoTrainClass]:
         return await _tago_reference_list(
             self._transport, TRAIN_CLASS_ENDPOINT, TypeAdapter(TagoTrainClass),
+            fields=expected_fields(TagoTrainClass), schema_drift=self._schema_drift,
         )
 
     async def station_list(

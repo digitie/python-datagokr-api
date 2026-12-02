@@ -15,6 +15,9 @@ from datagokr.services.openapi import (
     TRAIN_TIMETABLE_ENDPOINT,
 )
 
+# 이 파일의 표본 row는 일부 키만 싣는다 — 형식 변경 검사는 test_schema_drift.py가 본다.
+pytestmark = pytest.mark.filterwarnings("ignore::datagokr.SchemaDriftWarning")
+
 
 class FakeTransport:
     def __init__(self, *payloads: bytes) -> None:
@@ -42,7 +45,7 @@ async def test_reference_endpoints_and_lowercase_fields() -> None:
         payload({"vehiclekndid": "00", "vehiclekndnm": "KTX"}),
         payload([{"nodeid": "NAT010000", "nodename": "서울"}], totalCount=1),
     )
-    service = TagoTrainService(transport=transport)
+    service = TagoTrainService(schema_drift="warn", transport=transport)
     cities = await service.city_list()
     classes = await service.class_list()
     stations = await service.station_list(city_code="11", num_of_rows=100)
@@ -64,7 +67,7 @@ async def test_timetable_preserves_midnight_numbers_and_fares() -> None:
            "arrplacename": "부산", "depplandtime": 20260927235000,
            "arrplandtime": 20260928021000, "adultcharge": "59800"}
     transport = FakeTransport(payload(raw, totalCount=2, pageNo=2, numOfRows=1))
-    page = await TagoTrainService(transport=transport).timetable_list(
+    page = await TagoTrainService(schema_drift="warn", transport=transport).timetable_list(
         departure_station_id="NAT010000", arrival_station_id="NAT014445",
         departure_date=date(2026, 9, 27), train_grade_code="00", page_no=2, num_of_rows=1,
     )
@@ -86,7 +89,8 @@ async def test_station_iterator_preserves_city_filter_and_page_limit() -> None:
         payload({"nodeid": "A", "nodename": "가"}, totalCount=3, pageNo=1, numOfRows=1),
         payload({"nodeid": "B", "nodename": "나"}, totalCount=3, pageNo=2, numOfRows=1),
     )
-    rows = [row async for row in TagoTrainService(transport=transport).iter_stations(
+    service = TagoTrainService(schema_drift="warn", transport=transport)
+    rows = [row async for row in service.iter_stations(
         city_code="11", num_of_rows=1, max_pages=2,
     )]
     assert [row.station_id for row in rows] == ["A", "B"]
@@ -103,7 +107,7 @@ async def test_station_iterator_preserves_city_filter_and_page_limit() -> None:
 async def test_invalid_departure_date_does_not_call_provider(value: date | str) -> None:
     transport = FakeTransport()
     with pytest.raises(ValueError):
-        await TagoTrainService(transport=transport).timetable_list(
+        await TagoTrainService(schema_drift="warn", transport=transport).timetable_list(
             departure_station_id="A", arrival_station_id="B", departure_date=value,
         )
     assert transport.calls == []
@@ -111,7 +115,7 @@ async def test_invalid_departure_date_does_not_call_provider(value: date | str) 
 
 async def test_empty_required_identifiers_do_not_call_provider() -> None:
     transport = FakeTransport()
-    service = TagoTrainService(transport=transport)
+    service = TagoTrainService(schema_drift="warn", transport=transport)
     with pytest.raises(ValueError):
         await service.station_list(city_code=" ")
     with pytest.raises(ValueError):
@@ -128,7 +132,7 @@ async def test_authentication_failure_is_not_empty_data(method: str) -> None:
     transport = FakeTransport(b'<OpenAPI_ServiceResponse><cmmMsgHeader>'
         b'<returnReasonCode>30</returnReasonCode><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg>'
         b'</cmmMsgHeader></OpenAPI_ServiceResponse>')
-    service = TagoTrainService(transport=transport)
+    service = TagoTrainService(schema_drift="warn", transport=transport)
     with pytest.raises(ApiErrorResponse, match="30"):
         if method == "city":
             await service.city_list()
@@ -144,7 +148,7 @@ async def test_authentication_failure_is_not_empty_data(method: str) -> None:
 
 async def test_normal_empty_response_and_optional_filter() -> None:
     transport = FakeTransport(payload([], totalCount=0))
-    page = await TagoTrainService(transport=transport).timetable_list(
+    page = await TagoTrainService(schema_drift="warn", transport=transport).timetable_list(
         departure_station_id="A", arrival_station_id="B", departure_date="20260927",
     )
     assert page.items == []
@@ -153,7 +157,7 @@ async def test_normal_empty_response_and_optional_filter() -> None:
 
 
 async def test_public_client_uses_shared_transport_and_closes() -> None:
-    client = DataGoKrClient(api_key="unit-test-not-a-real-key")
+    client = DataGoKrClient(schema_drift="warn", api_key="unit-test-not-a-real-key")
     assert isinstance(client.train, TagoTrainService)
     assert client.train._transport is client.express_bus._transport
     await client.aclose()
@@ -176,7 +180,7 @@ async def call_service(service: TagoTrainService, method: str) -> Any:
 @pytest.mark.parametrize("empty", [None, "", {}, []])
 async def test_empty_item_wrappers_are_not_phantom_rows(method: str, empty: object) -> None:
     transport = FakeTransport(payload(empty, totalCount=0))
-    page = await call_service(TagoTrainService(transport=transport), method)
+    page = await call_service(TagoTrainService(schema_drift="warn", transport=transport), method)
     assert page.items == []
     assert page.total_count == 0
     assert len(transport.calls) == 1
@@ -185,7 +189,8 @@ async def test_empty_item_wrappers_are_not_phantom_rows(method: str, empty: obje
 async def test_empty_xml_item_stops_iterator_after_one_call() -> None:
     transport = FakeTransport(b'<response><header><resultCode>00</resultCode></header>'
         b'<body><items><item/></items><totalCount>0</totalCount></body></response>')
-    iterator = TagoTrainService(transport=transport).iter_stations(city_code="11")
+    service = TagoTrainService(schema_drift="warn", transport=transport)
+    iterator = service.iter_stations(city_code="11")
     rows = [row async for row in iterator]
     assert rows == []
     assert len(transport.calls) == 1
@@ -201,7 +206,7 @@ async def test_empty_xml_item_stops_iterator_after_one_call() -> None:
 async def test_malformed_envelopes_fail_closed(method: str, raw: object) -> None:
     transport = FakeTransport(json.dumps(raw).encode())
     with pytest.raises(ResponseParseError):
-        await call_service(TagoTrainService(transport=transport), method)
+        await call_service(TagoTrainService(schema_drift="warn", transport=transport), method)
 
 
 @pytest.mark.parametrize("items,count", [
@@ -211,19 +216,20 @@ async def test_malformed_envelopes_fail_closed(method: str, raw: object) -> None
 async def test_invalid_items_and_counts_fail_closed(items: object, count: object) -> None:
     transport = FakeTransport(payload(items, totalCount=count))
     with pytest.raises(ResponseParseError):
-        await TagoTrainService(transport=transport).station_list(city_code="11")
+        service = TagoTrainService(schema_drift="warn", transport=transport)
+        await service.station_list(city_code="11")
 
 
 async def test_unpaged_count_mismatch_is_not_a_complete_reference_list() -> None:
     transport = FakeTransport(payload([], totalCount=3))
     with pytest.raises(ResponseParseError):
-        await TagoTrainService(transport=transport).city_list()
+        await TagoTrainService(schema_drift="warn", transport=transport).city_list()
 
 
 @pytest.mark.parametrize("method", ["city", "class", "station", "timetable"])
 async def test_explicit_no_data_code_is_empty_without_body(method: str) -> None:
     transport = FakeTransport(b'{"response":{"header":{"resultCode":"03"}}}')
-    page = await call_service(TagoTrainService(transport=transport), method)
+    page = await call_service(TagoTrainService(schema_drift="warn", transport=transport), method)
     assert page.items == []
     assert page.total_count == 0
 
@@ -232,7 +238,7 @@ async def test_no_data_code_with_positive_count_fails_closed() -> None:
     transport = FakeTransport(b'{"response":{"header":{"resultCode":"03"},'
         b'"body":{"totalCount":1}}}')
     with pytest.raises(ResponseParseError):
-        await TagoTrainService(transport=transport).city_list()
+        await TagoTrainService(schema_drift="warn", transport=transport).city_list()
 
 
 @pytest.mark.parametrize("value", [True, False, -100, "-100"])
@@ -241,13 +247,13 @@ async def test_invalid_fares_do_not_become_valid_prices(value: object) -> None:
 
     transport = FakeTransport(payload({"trainno": "123", "adultcharge": value}, totalCount=1))
     with pytest.raises(ValidationError):
-        await call_service(TagoTrainService(transport=transport), "timetable")
+        await call_service(TagoTrainService(schema_drift="warn", transport=transport), "timetable")
 
 
 @pytest.mark.parametrize("year,expected", [(1, "00010101"), (999, "09990101"), (2026, "20260101")])
 async def test_date_objects_are_always_eight_ascii_digits(year: int, expected: str) -> None:
     transport = FakeTransport(payload([], totalCount=0))
-    await TagoTrainService(transport=transport).timetable_list(
+    await TagoTrainService(schema_drift="warn", transport=transport).timetable_list(
         departure_station_id="A", arrival_station_id="B", departure_date=date(year, 1, 1),
     )
     assert (transport.calls[0][1] or {})["depPlandTime"] == expected
@@ -257,7 +263,8 @@ async def test_date_objects_are_always_eight_ascii_digits(year: int, expected: s
 @pytest.mark.parametrize("method", ["city", "class", "station", "timetable"])
 async def test_no_data_code_rejects_nonempty_invalid_body(method: str, body: object) -> None:
     raw = {"response": {"header": {"resultCode": "03"}, "body": body}}
-    service = TagoTrainService(transport=FakeTransport(json.dumps(raw).encode()))
+    transport = FakeTransport(json.dumps(raw).encode())
+    service = TagoTrainService(schema_drift="warn", transport=transport)
     with pytest.raises(ResponseParseError):
         await call_service(service, method)
 
@@ -265,14 +272,15 @@ async def test_no_data_code_rejects_nonempty_invalid_body(method: str, body: obj
 async def test_iterator_rejects_empty_page_before_declared_total() -> None:
     transport = FakeTransport(payload([], totalCount=3, pageNo=1, numOfRows=10))
     with pytest.raises(ResponseParseError, match="remaining"):
-        _ = [row async for row in TagoTrainService(transport=transport).iter_stations(
+        service = TagoTrainService(schema_drift="warn", transport=transport)
+        _ = [row async for row in service.iter_stations(
             city_code="11", num_of_rows=10, max_pages=3,
         )]
     assert len(transport.calls) == 1
 
 
 async def test_empty_page_beyond_declared_total_is_valid() -> None:
-    service = TagoTrainService(transport=FakeTransport(
+    service = TagoTrainService(schema_drift="warn", transport=FakeTransport(
         payload([], totalCount=3, pageNo=2, numOfRows=10),
     ))
     page = await service.station_list(city_code="11", page_no=2, num_of_rows=10)
@@ -281,7 +289,7 @@ async def test_empty_page_beyond_declared_total_is_valid() -> None:
 
 
 async def test_short_page_before_declared_total_is_not_complete() -> None:
-    service = TagoTrainService(transport=FakeTransport(payload(
+    service = TagoTrainService(schema_drift="warn", transport=FakeTransport(payload(
         [{"nodeid": "A", "nodename": "서울"}], totalCount=3, pageNo=1, numOfRows=10,
     )))
     with pytest.raises(ResponseParseError, match="remaining"):
@@ -293,6 +301,7 @@ async def test_short_page_before_declared_total_is_not_complete() -> None:
     {"numOfRows": 1.5},
 ])
 async def test_invalid_page_metadata_cannot_hide_empty_page(metadata: dict[str, object]) -> None:
-    service = TagoTrainService(transport=FakeTransport(payload([], totalCount=3, **metadata)))
+    transport = FakeTransport(payload([], totalCount=3, **metadata))
+    service = TagoTrainService(schema_drift="warn", transport=transport)
     with pytest.raises(ResponseParseError):
         await service.station_list(city_code="11")

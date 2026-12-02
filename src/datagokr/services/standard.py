@@ -1,12 +1,19 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping
 from typing import Any, Generic, TypeVar
 
 from pydantic import TypeAdapter, ValidationError
 
+from datagokr._schema_drift import (
+    MIN_ROWS_FOR_VALUE_KEYS,
+    SchemaDriftMode,
+    check_schema_drift,
+    expected_fields,
+    validate_mode,
+)
 from datagokr.config import DEFAULT_MAX_PAGE_SIZE
-from datagokr.exceptions import ApiErrorResponse
+from datagokr.exceptions import ApiErrorResponse, ResponseParseError
 from datagokr.models import (
     PublicCityPark,
     PublicCulturalFestival,
@@ -44,6 +51,13 @@ RURAL_EXPERIENCE_VILLAGE_ENDPOINT = "tn_pubr_public_frhl_exprn_vilage_api"
 
 DEFAULT_MAX_PAGES = 10_000
 
+# 전통시장·특화거리 Open API에서 통째로 없을 수 있는 필드 — 형식 변경 검사에서 뺀다.
+# - ``instt_nm``: 출력결과 명세(공공데이터포털 상세 화면, 2026-12-02 확인)에 없다. 공개 파일에만
+#   있는 제공기관명이다.
+# - ``instt_code``: 명세에는 있지만 공식 상세 화면에서 옮긴 기록 표본
+#   (``tests/unit/fixtures/traditional_market_page.json``)에는 없다.
+_MARKET_OPEN_API_OPTIONAL = frozenset({"instt_nm", "instt_code"})
+
 T = TypeVar("T", bound=StandardItem)
 
 
@@ -56,11 +70,20 @@ class StandardOpenApiService(Generic[T]):
         transport: AsyncTransport,
         endpoint: str,
         model_type: type[T],
+        schema_drift: SchemaDriftMode = "raise",
+        optional_fields: Iterable[str] = (),
+        schema_verified: bool = False,
     ) -> None:
+        # 표준데이터 Open API 8종은 운영 키가 403이라 실제 응답으로 확인하지 못했다(2026-12-02) —
+        # 표는 미검증이고 키가 사라져도 경고만 낸다. 승격 절차는 ``datagokr._schema_drift``.
         self._transport = transport
         self.endpoint = endpoint
         self._model_type = model_type
         self._adapter: TypeAdapter[T] = TypeAdapter(model_type)
+        self._schema_drift = validate_mode(schema_drift)
+        self._fields = expected_fields(
+            model_type, optional=optional_fields, verified=schema_verified
+        )
 
     async def list(
         self,
@@ -86,13 +109,30 @@ class StandardOpenApiService(Generic[T]):
         header = _response_header(payload)
         _raise_for_error(header, payload)
         raw_items = _body_items(body)
+        rows = [_normalize_keys(raw) for raw in raw_items]
+        check_schema_drift(
+            rows, endpoint=self.endpoint, fields=self._fields, mode=self._schema_drift
+        )
         items: list[T] = []
-        for raw in raw_items:
+        for raw, row in zip(raw_items, rows, strict=True):
             try:
-                items.append(self._adapter.validate_python({**raw, "raw": dict(raw)}))
+                items.append(self._adapter.validate_python({**row, "raw": dict(raw)}))
             except ValidationError:
                 continue
+        if len(raw_items) >= MIN_ROWS_FOR_VALUE_KEYS and not items:
+            # 기형 행 몇 개를 건너뛰는 것은 의도다. 행이 충분한 페이지 전체가 버려지면 형식이
+            # 바뀐 것이고, 빈 페이지로 내면 iter_pages가 그 자리에서 순회를 조용히 끝낸다.
+            # 행 1~2개(마지막 페이지 등)는 기형 행일 수 있어 기존대로 건너뛴다.
+            raise ResponseParseError(
+                f"{self.endpoint}: every row on page {page_no} failed validation"
+            )
         raw_total_count = pagination.first(body, "totalCount", "total_count")
+        declared_total = pagination.optional_int_value(raw_total_count)
+        if not raw_items and declared_total and declared_total > (page_no - 1) * num_of_rows:
+            # 선언 건수로는 이 페이지에 행이 있어야 한다 — items 구조가 바뀌었거나 비었다.
+            raise ResponseParseError(
+                f"{self.endpoint}: totalCount {declared_total} but page {page_no} has no items"
+            )
         page = StandardPage[T](
             total_count=pagination.int_value(raw_total_count, len(items)),
             page_no=pagination.int_value(pagination.first(body, "pageNo", "page_no"), page_no),
@@ -142,16 +182,27 @@ class StandardFileBackedService(StandardOpenApiService[T]):
         model_type: type[T],
         file_spec: StandardFileSpec,
         public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
+        optional_fields: Iterable[str] = (),
     ) -> None:
         self._public_transport = public_transport
         self._file_spec = file_spec
-        super().__init__(transport=transport, endpoint=endpoint, model_type=model_type)
+        super().__init__(
+            transport=transport,
+            endpoint=endpoint,
+            model_type=model_type,
+            schema_drift=schema_drift,
+            optional_fields=optional_fields,
+        )
 
     def _file(self) -> StandardFileSource[T]:
         if self._public_transport is None:
             raise RuntimeError("public file transport is required; use DataGoKrClient")
         return StandardFileSource(
-            transport=self._public_transport, spec=self._file_spec, model_type=self._model_type,
+            transport=self._public_transport,
+            spec=self._file_spec,
+            model_type=self._model_type,
+            schema_drift=self._schema_drift,
         )
 
     def iter_file_pages(
@@ -168,7 +219,11 @@ class StandardFileBackedService(StandardOpenApiService[T]):
 
 class MuseumArtGalleryService(StandardFileBackedService[PublicMuseumArtGallery]):
     def __init__(
-        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         super().__init__(
             transport=transport,
@@ -176,12 +231,17 @@ class MuseumArtGalleryService(StandardFileBackedService[PublicMuseumArtGallery])
             model_type=PublicMuseumArtGallery,
             file_spec=MUSEUM_ART_GALLERY_FILE,
             public_transport=public_transport,
+            schema_drift=schema_drift,
         )
 
 
 class ParkingLotService(StandardFileBackedService[PublicParkingLot]):
     def __init__(
-        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         super().__init__(
             transport=transport,
@@ -189,12 +249,17 @@ class ParkingLotService(StandardFileBackedService[PublicParkingLot]):
             model_type=PublicParkingLot,
             file_spec=PARKING_LOT_FILE,
             public_transport=public_transport,
+            schema_drift=schema_drift,
         )
 
 
 class TouristAttractionService(StandardFileBackedService[PublicTouristAttraction]):
     def __init__(
-        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         super().__init__(
             transport=transport,
@@ -202,12 +267,17 @@ class TouristAttractionService(StandardFileBackedService[PublicTouristAttraction
             model_type=PublicTouristAttraction,
             file_spec=TOURIST_ATTRACTION_FILE,
             public_transport=public_transport,
+            schema_drift=schema_drift,
         )
 
 
 class SpecialStreetService(StandardFileBackedService[PublicSpecialStreet]):
     def __init__(
-        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         super().__init__(
             transport=transport,
@@ -215,12 +285,18 @@ class SpecialStreetService(StandardFileBackedService[PublicSpecialStreet]):
             model_type=PublicSpecialStreet,
             file_spec=SPECIAL_STREET_FILE,
             public_transport=public_transport,
+            schema_drift=schema_drift,
+            optional_fields=_MARKET_OPEN_API_OPTIONAL,
         )
 
 
 class TraditionalMarketService(StandardFileBackedService[PublicTraditionalMarket]):
     def __init__(
-        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         super().__init__(
             transport=transport,
@@ -228,6 +304,8 @@ class TraditionalMarketService(StandardFileBackedService[PublicTraditionalMarket
             model_type=PublicTraditionalMarket,
             file_spec=TRADITIONAL_MARKET_FILE,
             public_transport=public_transport,
+            schema_drift=schema_drift,
+            optional_fields=_MARKET_OPEN_API_OPTIONAL,
         )
 
 
@@ -235,7 +313,11 @@ class CityParkService(StandardFileBackedService[PublicCityPark]):
     """전국도시공원정보표준데이터(15012890). Open API는 키마다 활용신청이 필요하다."""
 
     def __init__(
-        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         super().__init__(
             transport=transport,
@@ -243,6 +325,7 @@ class CityParkService(StandardFileBackedService[PublicCityPark]):
             model_type=PublicCityPark,
             file_spec=CITY_PARK_FILE,
             public_transport=public_transport,
+            schema_drift=schema_drift,
         )
 
 
@@ -250,7 +333,11 @@ class RuralExperienceVillageService(StandardFileBackedService[PublicRuralExperie
     """전국농어촌체험휴양마을표준데이터(15013113). Open API는 키마다 활용신청이 필요하다."""
 
     def __init__(
-        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None,
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         super().__init__(
             transport=transport,
@@ -258,15 +345,19 @@ class RuralExperienceVillageService(StandardFileBackedService[PublicRuralExperie
             model_type=PublicRuralExperienceVillage,
             file_spec=RURAL_EXPERIENCE_VILLAGE_FILE,
             public_transport=public_transport,
+            schema_drift=schema_drift,
         )
 
 
 class CulturalFestivalService(StandardOpenApiService[PublicCulturalFestival]):
-    def __init__(self, *, transport: AsyncTransport) -> None:
+    def __init__(
+        self, *, transport: AsyncTransport, schema_drift: SchemaDriftMode = "raise",
+    ) -> None:
         super().__init__(
             transport=transport,
             endpoint=CULTURAL_FESTIVAL_ENDPOINT,
             model_type=PublicCulturalFestival,
+            schema_drift=schema_drift,
         )
 
 
@@ -309,6 +400,18 @@ def _response_header(payload: Mapping[str, Any]) -> Mapping[str, Any]:
         if isinstance(header, Mapping):
             return header
     return {}
+
+
+def _normalize_keys(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """대문자 snake 원천 키(``MANAGE_NO``)를 모델 필드명(``manage_no``)으로 맞춘다.
+
+    도시공원 Open API 출력결과 명세는 다른 표준데이터와 달리 대문자 snake 항목명을 싣는다
+    (2026-12-02 상세 화면 확인). camelCase 키는 그대로 둔다 — 원문은 ``raw``에 남는다.
+    """
+    return {
+        (key.lower() if isinstance(key, str) and key.isupper() else key): value
+        for key, value in raw.items()
+    }
 
 
 def _body_items(body: Mapping[str, Any]) -> list[Mapping[str, Any]]:
