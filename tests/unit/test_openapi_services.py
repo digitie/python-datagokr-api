@@ -2,11 +2,16 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from datagokr.services import AgriWeatherService, KwaterSluiceService
 from datagokr.services.openapi import (
     AGRI_WEATHER_STATION_ENDPOINT,
     KWATER_SLUICE_HOUR_ENDPOINT,
 )
+
+# 이 파일의 표본 row는 일부 키만 싣는다 — 형식 변경 검사는 test_schema_drift.py가 본다.
+pytestmark = pytest.mark.filterwarnings("ignore::datagokr.SchemaDriftWarning")
 
 
 class FakeTransport:
@@ -50,7 +55,7 @@ async def test_agri_weather_station_list_parses_xml_response() -> None:
         </response>
         """.encode()
     )
-    service = AgriWeatherService(transport=transport)
+    service = AgriWeatherService(schema_drift="warn", transport=transport)
 
     page = await service.station_list(num_of_rows=10, obsr_spot_nm="구례")
 
@@ -93,7 +98,7 @@ async def test_kwater_sluice_hour_list_parses_json_response() -> None:
         """
         .encode()
     )
-    service = KwaterSluiceService(transport=transport)
+    service = KwaterSluiceService(schema_drift="warn", transport=transport)
 
     page = await service.hour_list(
         damcode="2022510",

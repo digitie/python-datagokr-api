@@ -19,6 +19,9 @@ from datagokr.services.openapi import (
     INTERCITY_BUS_TIMETABLE_ENDPOINT,
 )
 
+# 이 파일의 표본 row는 일부 키만 싣는다 — 형식 변경 검사는 test_schema_drift.py가 본다.
+pytestmark = pytest.mark.filterwarnings("ignore::datagokr.SchemaDriftWarning")
+
 
 class FakeTransport:
     def __init__(self, *responses: bytes) -> None:
@@ -55,7 +58,7 @@ async def test_express_bus_reference_lists_are_typed_and_paginated() -> None:
         _response([{"cityCode": "110", "cityName": "서울"}]),
         _response([{"gradeId": "1", "gradeNm": "프리미엄"}]),
     )
-    service = TagoExpressBusService(transport=transport)
+    service = TagoExpressBusService(schema_drift="warn", transport=transport)
 
     terminals = await service.terminal_list(terminal_name="서울", num_of_rows=10)
     cities = await service.city_list()
@@ -91,7 +94,7 @@ async def test_express_bus_timetable_serializes_typed_date_and_response() -> Non
             ]
         )
     )
-    service = TagoExpressBusService(transport=transport)
+    service = TagoExpressBusService(schema_drift="warn", transport=transport)
 
     page = await service.timetable_list(
         departure_terminal_id="NAEK010",
@@ -125,7 +128,7 @@ async def test_intercity_bus_uses_its_own_tago_endpoints() -> None:
         _response([{"terminalId": "123", "terminalNm": "강릉"}]),
         _response([], num_of_rows=20),
     )
-    service = TagoIntercityBusService(transport=transport)
+    service = TagoIntercityBusService(schema_drift="warn", transport=transport)
     service_date = date(2026, 9, 25)
 
     with patch("datagokr.services.openapi.datetime") as mocked_datetime:
@@ -158,7 +161,7 @@ async def test_tago_error_envelope_and_invalid_date_are_explicit() -> None:
     transport = FakeTransport(
         b'{"response":{"header":{"resultCode":"22","resultMsg":"LIMITED"}}}'
     )
-    service = TagoExpressBusService(transport=transport)
+    service = TagoExpressBusService(schema_drift="warn", transport=transport)
 
     with pytest.raises(ApiErrorResponse, match="22: LIMITED"):
         await service.city_list()
@@ -172,7 +175,7 @@ async def test_tago_error_envelope_and_invalid_date_are_explicit() -> None:
 
 async def test_intercity_bus_rejects_non_today_before_provider_call() -> None:
     transport = FakeTransport()
-    service = TagoIntercityBusService(transport=transport)
+    service = TagoIntercityBusService(schema_drift="warn", transport=transport)
 
     with pytest.raises(ValueError, match="only for today"):
         await service.timetable_list(
@@ -187,7 +190,7 @@ async def test_tago_terminal_iterator_uses_paged_endpoint() -> None:
     transport = FakeTransport(
         _response([{"terminalId": "A", "terminalNm": "가"}], num_of_rows=1),
     )
-    service = TagoExpressBusService(transport=transport)
+    service = TagoExpressBusService(schema_drift="warn", transport=transport)
 
     terminals = [item async for item in service.iter_terminals(num_of_rows=1)]
 
@@ -201,14 +204,15 @@ async def test_tago_terminal_iterator_uses_paged_endpoint() -> None:
 
 async def test_tago_endpoint_specific_filters_are_explicit() -> None:
     transport = FakeTransport(_response([{"terminalId": "A", "terminalNm": "가"}]))
-    express = TagoExpressBusService(transport=transport)
+    express = TagoExpressBusService(schema_drift="warn", transport=transport)
 
     with pytest.raises(ValueError, match="city_code"):
         await express.terminal_list(city_code="11")
     assert transport.calls == []
 
     with pytest.raises(ValueError, match="bus_grade_id"):
-        await TagoIntercityBusService(transport=FakeTransport()).timetable_list(
+        service = TagoIntercityBusService(schema_drift="warn", transport=FakeTransport())
+        await service.timetable_list(
             departure_terminal_id="A",
             arrival_terminal_id="B",
             departure_date=date(2026, 9, 25),
@@ -220,7 +224,7 @@ async def test_tago_xml_gateway_error_and_invalid_calendar_date_are_explicit() -
     transport = FakeTransport(
         b"<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>22</returnReasonCode><returnAuthMsg>LIMITED</returnAuthMsg></cmmMsgHeader></OpenAPI_ServiceResponse>"
     )
-    service = TagoIntercityBusService(transport=transport)
+    service = TagoIntercityBusService(schema_drift="warn", transport=transport)
 
     with pytest.raises(ApiErrorResponse, match="22: LIMITED"):
         await service.terminal_list()
@@ -233,7 +237,7 @@ async def test_tago_xml_gateway_error_and_invalid_calendar_date_are_explicit() -
 
 
 async def test_client_exposes_both_tago_bus_services() -> None:
-    client = DataGoKrClient(api_key="test-secret")
+    client = DataGoKrClient(schema_drift="warn", api_key="test-secret")
 
     assert isinstance(client.express_bus, TagoExpressBusService)
     assert isinstance(client.intercity_bus, TagoIntercityBusService)

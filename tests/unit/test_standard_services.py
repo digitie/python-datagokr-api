@@ -18,6 +18,9 @@ from datagokr.services import (
     TouristAttractionService,
 )
 
+# 이 파일의 표본 row는 일부 키만 싣는다 — 형식 변경 검사는 test_schema_drift.py가 본다.
+pytestmark = pytest.mark.filterwarnings("ignore::datagokr.SchemaDriftWarning")
+
 
 class FakeTransport:
     def __init__(self, *responses: bytes) -> None:
@@ -57,7 +60,7 @@ async def test_museum_art_service_parses_standard_json_response() -> None:
         """
         .encode()
     )
-    service = MuseumArtGalleryService(transport=transport)
+    service = MuseumArtGalleryService(schema_drift="warn", transport=transport)
 
     page = await service.list(page_no=1, num_of_rows=100, fcltyNm="Sample")
 
@@ -91,7 +94,7 @@ async def test_parking_service_accepts_xml_response() -> None:
         </response>
         """
     )
-    service = ParkingLotService(transport=transport)
+    service = ParkingLotService(schema_drift="warn", transport=transport)
 
     page = await service.list(page_no=1, num_of_rows=100, response_type="xml")
 
@@ -126,7 +129,7 @@ async def test_parking_service_parses_fractional_time_fields() -> None:
         }
         """
     )
-    service = ParkingLotService(transport=transport)
+    service = ParkingLotService(schema_drift="warn", transport=transport)
 
     page = await service.list(page_no=1, num_of_rows=100)
 
@@ -164,7 +167,7 @@ async def test_parking_service_coerces_free_form_charge_fields() -> None:
         }
         """
     )
-    service = ParkingLotService(transport=transport)
+    service = ParkingLotService(schema_drift="warn", transport=transport)
 
     page = await service.list(page_no=1, num_of_rows=100)
 
@@ -192,7 +195,7 @@ async def test_iter_pages_stops_at_max_pages() -> None:
     }
     """
     transport = FakeTransport(body, body)
-    service = TouristAttractionService(transport=transport)
+    service = TouristAttractionService(schema_drift="warn", transport=transport)
 
     pages = [item async for item in service.iter_pages(num_of_rows=2, max_pages=2)]
 
@@ -232,7 +235,7 @@ async def test_special_street_service_parses_standard_json_response() -> None:
         """
         .encode()
     )
-    service = SpecialStreetService(transport=transport)
+    service = SpecialStreetService(schema_drift="warn", transport=transport)
 
     page = await service.list(page_no=1, num_of_rows=100, stretNm="음식")
 
@@ -260,7 +263,7 @@ async def test_api_error_raises() -> None:
         }
         """
     )
-    service = CulturalFestivalService(transport=transport)
+    service = CulturalFestivalService(schema_drift="warn", transport=transport)
 
     with pytest.raises(ApiErrorResponse, match="30"):
         await service.list()

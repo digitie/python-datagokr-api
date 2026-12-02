@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,6 +31,38 @@ class TransportError(DataGoKrError):
 
 class ResponseParseError(DataGoKrError):
     """정상 성공 여부나 항목 구조를 확인할 수 없는 제공기관 응답."""
+
+
+class SchemaDriftError(ResponseParseError):
+    """원천 응답 형식이 바뀌었다 — 모델이 기대하는 필드의 키가 응답 행 전체에서 사라졌다.
+
+    값이 빈 것(``""``·null)은 정상이고 여기에 해당하지 않는다. 키 자체가 페이지의 **모든**
+    행에서 없을 때만 낸다. 메시지·속성에는 키 이름만 싣고 값은 싣지 않는다.
+    """
+
+    def __init__(
+        self,
+        endpoint: str,
+        missing: Mapping[str, tuple[str, ...]],
+        unknown_keys: tuple[str, ...] = (),
+    ) -> None:
+        self.endpoint = endpoint
+        self.missing: dict[str, tuple[str, ...]] = dict(missing)
+        self.unknown_keys = tuple(unknown_keys)
+        fields = ", ".join(
+            f"{name}({'|'.join(aliases)})" for name, aliases in sorted(self.missing.items())
+        )
+        message = f"{endpoint}: response schema drift — missing keys for {fields}"
+        if self.unknown_keys:
+            message += f"; unrecognized keys: {', '.join(self.unknown_keys)}"
+        super().__init__(message)
+
+    def __reduce__(
+        self,
+    ) -> tuple[
+        type[SchemaDriftError], tuple[str, dict[str, tuple[str, ...]], tuple[str, ...]]
+    ]:
+        return (self.__class__, (self.endpoint, self.missing, self.unknown_keys))
 
 
 @dataclass
