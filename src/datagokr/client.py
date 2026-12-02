@@ -17,6 +17,7 @@ from datagokr.services import (
     KwaterSluiceService,
     MuseumArtGalleryService,
     ParkingLotService,
+    RecreationForestService,
     RuralExperienceVillageService,
     SpecialStreetService,
     TagoExpressBusService,
@@ -91,6 +92,11 @@ class DataGoKrClient:
             schema_drift=drift,
         )
         self.rural_experience_village = RuralExperienceVillageService(
+            transport=self._transport,
+            public_transport=self._public_transport,
+            schema_drift=drift,
+        )
+        self.recreation_forest = RecreationForestService(
             transport=self._transport,
             public_transport=self._public_transport,
             schema_drift=drift,

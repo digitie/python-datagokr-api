@@ -730,5 +730,90 @@
     "STOR_NUMBER": "84"
    }
   ]
+ },
+ "recreation_forest": {
+  "header": {
+   "totalCount": 186,
+   "tableVO": {
+    "publicDataPk": "15013111",
+    "svcTableNm": "tn_pubr_public_rcrfrst_svc",
+    "colNmList": [
+     "RCRFRST_NM",
+     "CTPRVN_NM",
+     "RCRFRST_TYPE",
+     "RCRFRST_AR",
+     "ACEPTNC_CO",
+     "ADMFEE",
+     "STAYNG_POSBL_YN",
+     "MAIN_FCLTY_NM",
+     "RDNMADR",
+     "INSTITUTION_NM",
+     "TELEPHONE_NUMBER",
+     "HOMEPAGE_URL",
+     "LATITUDE",
+     "LONGITUDE",
+     "REFERENCE_DATE"
+    ]
+   }
+  },
+  "rows": [
+   {
+    "REFERENCE_DATE": "2026-11-10",
+    "LONGITUDE": "127.742503",
+    "RCRFRST_AR": "808043",
+    "RDNMADR": "강원특별자치도 춘천시 동산면 종자리로 224-104",
+    "TELEPHONE_NUMBER": "033-264-1156",
+    "ADMFEE": "0",
+    "INSTITUTION_NM": "강원특별자치도 춘천시청",
+    "INSTT_NM": "강원특별자치도 춘천시",
+    "RCRFRST_TYPE": "공유림",
+    "STAYNG_POSBL_YN": "Y",
+    "INSTT_CODE": "4181000",
+    "HOMEPAGE_URL": "https://www.foresttrip.go.kr/indvz/main.do?hmpgId=ID02030125",
+    "RCRFRST_NM": "춘천숲자연휴양림",
+    "ACEPTNC_CO": "100",
+    "LATITUDE": "37.747732",
+    "MAIN_FCLTY_NM": "숲속의집+산림휴양관+글램핑장+야영장",
+    "CTPRVN_NM": "강원특별자치도"
+   },
+   {
+    "REFERENCE_DATE": "2026-11-10",
+    "LONGITUDE": "127.4849511",
+    "RCRFRST_AR": "159",
+    "RDNMADR": "충청남도 금산군 남일면 신동길 239",
+    "TELEPHONE_NUMBER": "041-752-8300",
+    "ADMFEE": "무료",
+    "INSTITUTION_NM": "심천치유자연휴양림",
+    "INSTT_NM": "충청남도 금산군",
+    "RCRFRST_TYPE": "사유림",
+    "STAYNG_POSBL_YN": "Y",
+    "INSTT_CODE": "4550000",
+    "HOMEPAGE_URL": "www.simcheon.kr",
+    "RCRFRST_NM": "심천치유자연휴양림",
+    "ACEPTNC_CO": "200",
+    "LATITUDE": "35.99504733",
+    "MAIN_FCLTY_NM": "숲속의집+야영장+캠핑장 등",
+    "CTPRVN_NM": "충청남도"
+   },
+   {
+    "REFERENCE_DATE": "2026-09-15",
+    "LONGITUDE": "126.5022987644",
+    "RCRFRST_AR": "561867",
+    "RDNMADR": "전남광주통합특별시 함평군 대동면 학동로 1398-77",
+    "TELEPHONE_NUMBER": "",
+    "ADMFEE": "(성수기: 3~11월)성인5000원+청소년,군인4000원+어린이,노인2500원 (비수기: 12월~2월) 어른5000원+청소년,군인4000원+어린이,노인2000원",
+    "INSTITUTION_NM": "전남광주통합특별시 함평군청 산림공원과",
+    "INSTT_NM": "전남광주통합특별시 함평군",
+    "RCRFRST_TYPE": "국유림",
+    "STAYNG_POSBL_YN": "N",
+    "INSTT_CODE": "5885000",
+    "HOMEPAGE_URL": "https://www.hampyeong.go.kr/ecopark/",
+    "RCRFRST_NM": "함평자연생태공원",
+    "ACEPTNC_CO": "",
+    "LATITUDE": "35.1356813503",
+    "MAIN_FCLTY_NM": "과학관+나비곤충표본전시관+식물관+캠핑트레일러+반달가슴곰관찰원",
+    "CTPRVN_NM": "전남광주통합특별시"
+   }
+  ]
  }
 }

@@ -18,6 +18,7 @@ pytestmark = pytest.mark.live
         ("tourist_attraction", "trrsrt_nm"),
         ("city_park", "park_nm"),
         ("rural_experience_village", "exprn_vilage_nm"),
+        ("recreation_forest", "rcrfrst_nm"),
     ],
 )
 async def test_live_standard_file_parses_every_row(service_name: str, name_attr: str) -> None:

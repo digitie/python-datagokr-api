@@ -24,6 +24,7 @@ from datagokr.services.standard import (
     CULTURAL_FESTIVAL_ENDPOINT,
     MUSEUM_ART_GALLERY_ENDPOINT,
     PARKING_LOT_ENDPOINT,
+    RECREATION_FOREST_ENDPOINT,
     RURAL_EXPERIENCE_VILLAGE_ENDPOINT,
     SPECIAL_STREET_ENDPOINT,
     TOURIST_ATTRACTION_ENDPOINT,
@@ -127,7 +128,7 @@ def _std(
     endpoint: str,
     service_attr: str,
 ) -> ApiCatalogEntry:
-    """표준데이터 8종처럼 파일링/응답형식이 균일한 항목을 위한 축약 생성자."""
+    """표준데이터 9종처럼 파일링/응답형식이 균일한 항목을 위한 축약 생성자."""
 
     return ApiCatalogEntry(
         key=key,
@@ -274,6 +275,17 @@ _CATALOG_ROWS: Final[tuple[ApiCatalogEntry, ...]] = (
         ),
         endpoint=RURAL_EXPERIENCE_VILLAGE_ENDPOINT,
         service_attr="rural_experience_village",
+    ),
+    _std(
+        "recreation_forest",
+        title="전국휴양림표준데이터",
+        description_lines=(
+            "전국 자연휴양림의 위치와 시설 표준 데이터를 조회합니다.",
+            "리스트 응답이며 각 항목은 휴양림명, 시도, 휴양림구분, 면적, 수용인원, 입장료, "
+            "숙박가능여부, 주요시설, 전화번호, 위경도 등을 포함합니다.",
+        ),
+        endpoint=RECREATION_FOREST_ENDPOINT,
+        service_attr="recreation_forest",
     ),
     _file_data("datagokr_seoul_bookstores"),
     _file_data("datagokr_gyeonggi_muslim_friendly_restaurants"),

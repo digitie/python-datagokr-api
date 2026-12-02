@@ -25,6 +25,7 @@ from datagokr.models import (
     PublicCityPark,
     PublicMuseumArtGallery,
     PublicParkingLot,
+    PublicRecreationForest,
     PublicRuralExperienceVillage,
     PublicSpecialStreet,
     PublicTouristAttraction,
@@ -46,6 +47,7 @@ from datagokr.services import (
     KwaterSluiceService,
     MuseumArtGalleryService,
     ParkingLotService,
+    RecreationForestService,
     RuralExperienceVillageService,
     SpecialStreetService,
     StandardOpenApiService,
@@ -69,6 +71,7 @@ _FILE_MODELS = {
     "tourist_attraction": PublicTouristAttraction,
     "city_park": PublicCityPark,
     "rural_experience_village": PublicRuralExperienceVillage,
+    "recreation_forest": PublicRecreationForest,
 }
 _TAGO_MODELS: dict[str, tuple[type[Any], tuple[str, ...]]] = {
     "exp_terminal": (TagoBusTerminal, ("city_name",)),
@@ -112,7 +115,7 @@ def _tago_rows(name: str) -> list[dict[str, Any]]:
 
 @pytest.mark.parametrize("name", sorted(_FILE_MODELS))
 def test_live_file_rows_carry_every_model_field(name: str) -> None:
-    """2026-12-02 공개 파일 7종 — 행이 모델 필드 키를 모두 싣는다(빈 값 포함)."""
+    """2026-12-02 공개 파일 8종 — 행이 모델 필드 키를 모두 싣는다(빈 값 포함)."""
 
     rows = [{key.lower(): value for key, value in row.items()} for row in _FILES[name]["rows"]]
 
@@ -312,6 +315,75 @@ async def test_file_page_with_renamed_column_raises() -> None:
     assert caught.value.unknown_keys[0] == "prkplce_nm_v2"
 
 
+@respx.mock
+async def test_recreation_forest_file_with_renamed_phone_column_raises() -> None:
+    """휴양림 전화는 ``TELEPHONE_NUMBER``다 — 종전 파서가 읽던 ``PHONE_NUMBER``로 바뀌면 거부한다.
+
+    krforest 파서는 Open API 시절 명세와 다른 이름(``phoneNumber``)만 읽어 전화가 늘 None이었다.
+    파일에서 같은 일이 조용히 일어나지 않는다.
+    """
+    header = deepcopy(_FILES["recreation_forest"]["header"])
+    rows = deepcopy(_FILES["recreation_forest"]["rows"])
+    header["totalCount"] = len(rows)
+    for row in rows:
+        row["PHONE_NUMBER"] = row.pop("TELEPHONE_NUMBER")
+    respx.get(HEADER_URL).mock(return_value=httpx.Response(200, json=header))
+    respx.get(DATA_URL).mock(return_value=httpx.Response(200, json=rows))
+
+    async with DataGoKrClient(max_rps=1000) as client:
+        with pytest.raises(SchemaDriftError) as caught:
+            _ = [page async for page in client.recreation_forest.iter_file_pages()]
+
+    assert caught.value.verified
+    assert caught.value.missing == {
+        "telephone_number": ("telephoneNumber", "telephone_number")
+    }
+    assert caught.value.unknown_keys[0] == "phone_number"
+
+
+@pytest.mark.parametrize("column", ["INSTT_CODE", "INSTT_NM", "INSTITUTION_NM", "RCRFRST_AR"])
+@respx.mock
+async def test_recreation_forest_file_tolerates_renamed_unused_columns(column: str) -> None:
+    """행에만 실리는 컬럼(``INSTT_*``)과 소비자가 안 읽는 컬럼은 이름이 바뀌어도 수집을 계속한다.
+
+    값은 None이 되고 원문은 ``raw``에 남는다.
+    """
+    header = deepcopy(_FILES["recreation_forest"]["header"])
+    rows = deepcopy(_FILES["recreation_forest"]["rows"])
+    header["totalCount"] = len(rows)
+    for row in rows:
+        row[f"{column}_V2"] = row.pop(column)
+    respx.get(HEADER_URL).mock(return_value=httpx.Response(200, json=header))
+    respx.get(DATA_URL).mock(return_value=httpx.Response(200, json=rows))
+
+    async with DataGoKrClient(max_rps=1000) as client:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            items = [item async for item in client.recreation_forest.iter_file_all()]
+
+    field = column.lower()
+    assert len(items) == len(rows)
+    assert all(getattr(item, field) is None for item in items)
+    assert all(f"{column}_V2" in item.raw for item in items)
+
+
+@respx.mock
+async def test_recreation_forest_sido_is_an_identity_key_even_on_one_row() -> None:
+    """시도명은 소비자 자연키의 절반이다 — 행이 1개뿐인 페이지에서도 사라지면 거부한다."""
+    header = deepcopy(_FILES["recreation_forest"]["header"])
+    rows = deepcopy(_FILES["recreation_forest"]["rows"])[:1]
+    header["totalCount"] = 1
+    rows[0]["CTPRVN"] = rows[0].pop("CTPRVN_NM")
+    respx.get(HEADER_URL).mock(return_value=httpx.Response(200, json=header))
+    respx.get(DATA_URL).mock(return_value=httpx.Response(200, json=rows))
+
+    async with DataGoKrClient(max_rps=1000) as client:
+        with pytest.raises(SchemaDriftError) as caught:
+            _ = [page async for page in client.recreation_forest.iter_file_pages()]
+
+    assert caught.value.missing == {"ctprvn_nm": ("ctprvnNm", "ctprvn_nm")}
+
+
 def _market_page() -> str:
     """전통시장 Open API 기록 표본(공식 상세 화면 행을 명세 항목명으로 옮긴 것) 그대로."""
     path = Path(__file__).parent / "fixtures" / "traditional_market_page.json"
@@ -327,6 +399,7 @@ UNVERIFIED_SERVICES = (
     TraditionalMarketService,
     CityParkService,
     RuralExperienceVillageService,
+    RecreationForestService,
 )
 """운영 키 403으로 실제 응답을 확인하지 못한 표준데이터 Open API(2026-12-02). 승격 절차는
 ``datagokr._schema_drift`` 모듈 문서."""

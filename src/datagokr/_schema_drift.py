@@ -28,11 +28,11 @@ data.go.kr 원천은 필드 이름을 예고 없이 바꾼다(예: 2026-09 휴�
 ## 검증된 표와 미검증 표
 
 - 검증(``verified=True``, 기본): 실제 응답 표본으로 키가 온다는 것을 확인한 표. 키가 사라지면
-  클라이언트 모드(기본 ``schema_drift="raise"``)를 따른다. 포털 공개 파일 7종·TAGO 12종이다
+  클라이언트 모드(기본 ``schema_drift="raise"``)를 따른다. 포털 공개 파일 8종·TAGO 12종이다
   (``tests/data/live_2026-12-02/``).
 - 미검증(``verified=False``): 이 저장소의 운영 키로 호출하지 못해(403) 모델 alias·출력결과
   명세로만 아는 표. 추측이 틀렸을 수 있으므로 키가 사라져도 모드와 무관하게
-  :class:`SchemaDriftWarning` 경고만 낸다. 표준데이터 Open API 8종(도시공원 포함)·농업기상·
+  :class:`SchemaDriftWarning` 경고만 낸다. 표준데이터 Open API 9종(도시공원·휴양림 포함)·농업기상·
   수문이다.
 
 미검증 표를 검증으로 올리는 법:
@@ -81,6 +81,8 @@ IDENTITY_FIELDS: Mapping[str, frozenset[str]] = {
     "PublicTraditionalMarket": frozenset({"mrkt_nm"}),
     "PublicCityPark": frozenset({"manage_no", "park_nm"}),
     "PublicRuralExperienceVillage": frozenset({"exprn_vilage_nm"}),
+    # 휴양림은 관리번호가 없어 소비자가 휴양림명·시도명으로 자연키를 만든다 — 둘 다 식별 키다.
+    "PublicRecreationForest": frozenset({"rcrfrst_nm", "ctprvn_nm"}),
     "PublicCulturalFestival": frozenset({"fstvl_nm"}),
     "AgriWeatherObservationStation": frozenset({"obsr_spot_code", "obsr_spot_nm"}),
     "KwaterSluiceRecord": frozenset({"obsrdt"}),

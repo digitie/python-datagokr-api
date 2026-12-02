@@ -416,6 +416,68 @@ class PublicRuralExperienceVillage(StandardItem):
         return _lenient_date_value(value)
 
 
+class PublicRecreationForest(StandardItem):
+    """전국휴양림표준데이터(15013111) 1행. 필드명은 공식 응답 명세 그대로다.
+
+    2026-12-02 공개 파일 실측 186행. 관리번호 컬럼이 없다 — ``instt_code``는 제공기관(지자체)
+    코드라 같은 기관의 휴양림 여러 곳이 공유한다(186행에 고유 120개, 한 코드가 최대 25행).
+    호출자는 휴양림명과 시도명으로 자연키를 만든다. 휴양림명+시도명도 파일 안에서 유일하지
+    않다(같은 이름·시도가 두 번 실린 행이 4쌍) — 중복 처리 규칙은 소비자가 정한다.
+
+    면적(``rcrfrst_ar``)은 명세상 ㎡지만 단위가 섞여 있다 — 186행 중 19행이 1,000 미만
+    (29·159·101.45 등, ha나 천㎡로 보인다)이라 값을 그대로 면적으로 비교하면 안 된다.
+    전화번호 컬럼은 ``TELEPHONE_NUMBER``(휴양림전화번호)다 — 다른 표준데이터의
+    ``PHONE_NUMBER``와 이름이 다르다.
+    """
+
+    rcrfrst_nm: str | None = Field(default=None, alias="rcrfrstNm")
+    """휴양림명."""
+    ctprvn_nm: str | None = Field(default=None, alias="ctprvnNm")
+    """시도명."""
+    rcrfrst_type: str | None = Field(default=None, alias="rcrfrstType")
+    """휴양림구분(국유림·공유림·사유림)."""
+    rcrfrst_ar: float | None = Field(default=None, alias="rcrfrstAr")
+    """휴양림면적(명세 ㎡ — 단위가 섞여 있다, 클래스 설명)."""
+    aceptnc_co: int | None = Field(default=None, alias="aceptncCo")
+    """수용인원수."""
+    admfee: str | None = None
+    """입장료(자유 서술 원문 — ``+`` 구분, ``무료``·``0``·금액 표 등)."""
+    stayng_posbl_yn: str | None = Field(default=None, alias="stayngPosblYn")
+    """숙박가능여부(``Y``/``N``)."""
+    main_fclty_nm: str | None = Field(default=None, alias="mainFcltyNm")
+    """주요시설명(``+`` 구분 원문)."""
+    rdnmadr: str | None = None
+    """소재지도로명주소. 이 dataset에는 지번주소 컬럼이 없다."""
+    institution_nm: str | None = Field(default=None, alias="institutionNm")
+    """관리기관명."""
+    telephone_number: str | None = Field(default=None, alias="telephoneNumber")
+    """휴양림전화번호."""
+    homepage_url: str | None = Field(default=None, alias="homepageUrl")
+    latitude: float | None = None
+    longitude: float | None = None
+    reference_date: date | None = Field(default=None, alias="referenceDate")
+    instt_code: str | None = None
+    """제공기관코드 — 휴양림 식별자가 아니다(클래스 설명)."""
+    instt_nm: str | None = None
+    """제공기관명 — 공개 파일에만 있다."""
+
+    @field_validator("aceptnc_co", mode="before")
+    @classmethod
+    def _lenient_int(cls, value: Any) -> Any:
+        # 수용인원은 지자체 입력값이다 — 비숫자 표기 하나가 파일 전체를 거부하지 않게 None.
+        return _lenient_int_value(value)
+
+    @field_validator("latitude", "longitude", "rcrfrst_ar", mode="before")
+    @classmethod
+    def _lenient_float(cls, value: Any) -> Any:
+        return _lenient_float_value(value)
+
+    @field_validator("reference_date", mode="before")
+    @classmethod
+    def _lenient_date(cls, value: Any) -> Any:
+        return _lenient_date_value(value)
+
+
 class PublicCulturalFestival(StandardItem):
     fstvl_nm: str | None = Field(default=None, alias="fstvlNm")
     opar: str | None = None
