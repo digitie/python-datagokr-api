@@ -375,5 +375,135 @@
     "totalCount": 114
    }
   }
+ },
+ "sub_city": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "cityCode": "11",
+       "cityName": "서울특별시"
+      },
+      {
+       "cityCode": "12",
+       "cityName": "세종특별시"
+      },
+      {
+       "cityCode": "21",
+       "cityName": "부산광역시"
+      },
+      {
+       "cityCode": "22",
+       "cityName": "대구광역시"
+      },
+      {
+       "cityCode": "23",
+       "cityName": "인천광역시"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "sub_grade": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "gradeId": "IDB",
+       "gradeNm": "프리미엄"
+      },
+      {
+       "gradeId": "IDG",
+       "gradeNm": "일반"
+      },
+      {
+       "gradeId": "IDP",
+       "gradeNm": "우등"
+      },
+      {
+       "gradeId": "IDW",
+       "gradeNm": "주말프리"
+      },
+      {
+       "gradeId": "INB",
+       "gradeNm": "심야프리"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "sub_timetable": {
+  "response": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL SERVICE."
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202061500,
+       "arrPlandTime": 20261202072500,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202065500,
+       "arrPlandTime": 20261202080500,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202073500,
+       "arrPlandTime": 20261202084500,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202080000,
+       "arrPlandTime": 20261202091000,
+       "charge": 9400,
+       "gradeNm": "일반"
+      },
+      {
+       "routeId": "NAIRT201603213067409",
+       "depPlaceNm": "동서울",
+       "arrPlaceNm": "춘천",
+       "depPlandTime": 20261202083000,
+       "arrPlandTime": 20261202094000,
+       "charge": 9400,
+       "gradeNm": "일반"
+      }
+     ]
+    },
+    "numOfRows": 5,
+    "pageNo": 1,
+    "totalCount": 47
+   }
+  }
  }
 }

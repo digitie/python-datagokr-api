@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import pickle
+import warnings
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -13,7 +15,11 @@ import pytest
 import respx
 
 from datagokr import DataGoKrClient, SchemaDriftError, SchemaDriftWarning
-from datagokr._schema_drift import check_schema_drift, expected_fields
+from datagokr._schema_drift import (
+    MIN_ROWS_FOR_VALUE_KEYS,
+    check_schema_drift,
+    expected_fields,
+)
 from datagokr.exceptions import ResponseParseError
 from datagokr.models import (
     PublicCityPark,
@@ -74,6 +80,9 @@ _TAGO_MODELS: dict[str, tuple[type[Any], tuple[str, ...]]] = {
     "train_class": (TagoTrainClass, ()),
     "train_station": (TagoTrainStation, ()),
     "train_timetable": (TagoTrainTimetable, ()),
+    "sub_city": (TagoBusCity, ()),
+    "sub_grade": (TagoBusClass, ()),
+    "sub_timetable": (TagoBusTimetable, ()),
 }
 
 
@@ -141,7 +150,7 @@ async def test_renamed_key_on_every_row_raises_with_unknown_keys_and_no_values()
         transport=FakeTransport(_standard_page(rows)),
         endpoint=TRADITIONAL_MARKET_ENDPOINT,
         model_type=PublicTraditionalMarket,
-        optional_fields={"instt_nm"},
+        optional_fields={"instt_nm", "instt_code"},
         schema_verified=True,
     )
 
@@ -178,20 +187,27 @@ async def test_present_key_with_empty_value_is_normal() -> None:
     assert all(item.use_gcct is None for item in page.items)
 
 
-async def test_open_api_instt_nm_is_explicitly_optional_for_markets() -> None:
-    """전통시장 Open API 출력결과 명세에는 instt_nm이 없다 — 검사하지 않는다."""
+async def test_recorded_market_rows_pass_without_any_drift_signal() -> None:
+    """기록 표본에는 instt_nm(명세에 없음)·instt_code(표본에 없음)가 없다 — 둘 다 선택 필드다."""
 
     rows = json.loads(_market_page())["response"]["body"]["items"]
-    assert all("instt_nm" not in row for row in rows)
+    assert all("instt_nm" not in row and "instt_code" not in row for row in rows)
     service = TraditionalMarketService(transport=FakeTransport(_standard_page(rows)))
 
-    page = await service.list()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        page = await service.list()
 
     assert page.items[0].instt_nm is None
+    assert page.items[0].instt_code is None
 
 
 async def test_city_park_open_api_reads_upper_snake_keys() -> None:
-    """도시공원 Open API 출력결과 명세는 대문자 snake 항목명이다 — 필드명으로 맞춘다."""
+    """명세 근거(기록 응답 아님): 도시공원 Open API 출력결과 명세는 대문자 snake 항목명이다.
+
+    운영 키가 이 Open API에서 403이라 실제 응답을 기록하지 못했다. 명세대로 온다고 가정하고
+    공개 파일 행(같은 대문자 컬럼명)을 Open API envelope에 넣어 필드명으로 맞춰 읽는지만 본다.
+    """
 
     file_rows = deepcopy(_FILES["city_park"]["rows"])
     service = CityParkService(transport=FakeTransport(_standard_page(file_rows)))
@@ -205,15 +221,15 @@ async def test_city_park_open_api_reads_upper_snake_keys() -> None:
 
 
 async def test_warn_mode_returns_rows_and_warns() -> None:
-    row = {name: "" for name in ("fstvlNm", "opar", "fstvlStartDate")}
+    rows = [{name: "" for name in ("fstvlNm", "opar", "fstvlStartDate")} for _ in range(3)]
     service = CulturalFestivalService(
-        transport=FakeTransport(_standard_page([row])), schema_drift="warn"
+        transport=FakeTransport(_standard_page(rows)), schema_drift="warn"
     )
 
     with pytest.warns(SchemaDriftWarning, match="fstvl_end_date"):
         page = await service.list()
 
-    assert len(page.items) == 1
+    assert len(page.items) == 3
 
 
 def test_invalid_mode_is_rejected() -> None:
@@ -297,15 +313,9 @@ async def test_file_page_with_renamed_column_raises() -> None:
 
 
 def _market_page() -> str:
-    """전통시장 Open API 표본(명세 항목명).
-
-    명세에 있는 ``instt_code``가 표본에는 없어 빈 값으로 채운다.
-    """
+    """전통시장 Open API 기록 표본(공식 상세 화면 행을 명세 항목명으로 옮긴 것) 그대로."""
     path = Path(__file__).parent / "fixtures" / "traditional_market_page.json"
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    for row in payload["response"]["body"]["items"]:
-        row.setdefault("instt_code", "")
-    return json.dumps(payload, ensure_ascii=False)
+    return path.read_text(encoding="utf-8")
 
 
 UNVERIFIED_SERVICES = (
@@ -356,3 +366,93 @@ async def test_unverified_table_only_warns_even_in_raise_mode() -> None:
 
     assert page.items and all(item.mrkt_nm is None for item in page.items)
 
+
+
+def _timetable_payload(rows: list[dict[str, Any]]) -> bytes:
+    payload = deepcopy(_TAGO["sub_timetable"])
+    body = payload["response"]["body"]
+    body.update({"items": {"item": rows}, "totalCount": len(rows), "pageNo": 1,
+                 "numOfRows": 10})
+    return json.dumps(payload).encode()
+
+
+def _today_kst() -> str:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
+
+
+async def _intercity_timetable(rows: list[dict[str, Any]]) -> Any:
+    service = TagoIntercityBusService(transport=FakeTransport(_timetable_payload(rows)))
+    return await service.timetable_list(
+        departure_terminal_id="NAI0511601",
+        arrival_terminal_id="NAI2443501",
+        departure_date=_today_kst(),
+    )
+
+
+def test_intercity_reference_and_timetable_tables_are_recorded_and_verified() -> None:
+    """시외버스 도시·등급·운행편은 2026-12-02 실측 표본이 있어 검증된 표다."""
+
+    for name in ("sub_city", "sub_grade", "sub_timetable"):
+        assert _tago_rows(name)
+    service = TagoIntercityBusService(transport=FakeTransport())
+    assert service.timetables._fields.verified is True
+
+
+async def test_one_row_page_missing_a_value_key_is_not_drift() -> None:
+    """행 1개 페이지에서 "모든 행에 없다"는 "이 행에 없다"와 같다 — 값 키는 보지 않는다."""
+
+    row = {**_tago_rows("sub_timetable")[0]}
+    del row["charge"]
+
+    page = await _intercity_timetable([row])
+
+    assert page.items[0].adult_charge is None
+
+
+async def test_page_of_min_rows_missing_a_value_key_is_drift() -> None:
+    rows = [{**row} for row in _tago_rows("sub_timetable")[:MIN_ROWS_FOR_VALUE_KEYS]]
+    assert len(rows) == MIN_ROWS_FOR_VALUE_KEYS
+    for row in rows:
+        del row["charge"]
+
+    with pytest.raises(SchemaDriftError, match="adult_charge"):
+        await _intercity_timetable(rows)
+
+
+async def test_one_row_page_missing_an_identity_key_is_drift() -> None:
+    row = {**_tago_rows("sub_timetable")[0]}
+    row["routeIdV2"] = row.pop("routeId")
+
+    with pytest.raises(SchemaDriftError, match="route_id"):
+        await _intercity_timetable([row])
+
+
+async def test_one_row_last_page_with_a_malformed_row_is_skipped_not_fatal() -> None:
+    rows = json.loads(_market_page())["response"]["body"]["items"][:1]
+    rows[0]["mrktNm"] = {"unexpected": "object"}
+    service = TraditionalMarketService(transport=FakeTransport(_standard_page(rows)))
+
+    page = await service.list()
+
+    assert page.items == []
+
+
+async def test_every_drift_is_logged_not_only_warned_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = [{**row} for row in json.loads(_market_page())["response"]["body"]["items"]]
+    for row in rows:
+        row["mrktNmV2"] = row.pop("mrktNm")
+
+    with caplog.at_level(logging.WARNING, logger="datagokr"), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for _ in range(2):
+            service = TraditionalMarketService(transport=FakeTransport(_standard_page(rows)))
+            await service.list()
+
+    records = [r for r in caplog.records if r.name == "datagokr" and "mrkt_nm" in r.message]
+    assert len(records) == 2
+    assert "망원시장" not in records[0].message

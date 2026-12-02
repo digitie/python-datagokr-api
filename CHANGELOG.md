@@ -16,8 +16,10 @@
   `DataGoKrClient(schema_drift="warn")`(각 service 생성자에도 같은 인자)으로 경고만 낼 수 있다.
   실제 응답으로 확인하지 못한 표(표준데이터 Open API 8종·농업기상·수문, 운영 키 403)는
   미검증(`verified=False`)이라 모드와 무관하게 경고만 낸다. 검증 승격 절차는
-  `datagokr/_schema_drift.py` 모듈 문서.
-  2026-12-02 실제 응답(공개 파일 7종·TAGO 9종)을 `tests/data/live_2026-12-02/`에 오프라인
+  `datagokr/_schema_drift.py` 모듈 문서. 식별 키(id·이름·운행 시각)는 항상, 값 키(요금·등급·
+  주소 등)는 페이지 행이 3개 이상일 때만 검사한다. 형식 변경은 `datagokr` logger에도 매번
+  WARNING으로 남는다.
+  2026-12-02 실제 응답(공개 파일 7종·TAGO 12종)을 `tests/data/live_2026-12-02/`에 오프라인
   표본으로 둔다.
 
 ### Fixed

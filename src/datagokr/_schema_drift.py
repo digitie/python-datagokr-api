@@ -14,10 +14,21 @@ data.go.kr 원천은 필드 이름을 예고 없이 바꾼다(예: 2026-09 휴�
 기대 필드 표는 모델의 ``model_fields``(alias와 필드명)에서 만들고, 원천 명세상 통째로 없을 수
 있는 필드는 service가 ``optional``로 명시해 뺀다.
 
+## 식별 키와 값 키
+
+"모든 행에서 없다"는 행이 1개뿐인 페이지(마지막 페이지, ``num_of_rows=1``, 단건 조회)에서는
+"이 행에 없다"와 같아진다. 그래서 표를 둘로 나눈다.
+
+- 식별 키(:data:`IDENTITY_FIELDS` — id·이름·운행 시각처럼 행마다 반드시 오는 키): 행 수와
+  무관하게 항상 검사한다.
+- 값 키(그 밖 — 요금·등급·주소·시설 정보 등 값이 없으면 원천이 키째 뺄 수 있는 키): 페이지
+  행이 :data:`MIN_ROWS_FOR_VALUE_KEYS`(3)개 이상일 때만 검사한다. 행 1~2개 페이지에서는 희소
+  필드와 형식 변경을 구분할 근거가 부족하다.
+
 ## 검증된 표와 미검증 표
 
 - 검증(``verified=True``, 기본): 실제 응답 표본으로 키가 온다는 것을 확인한 표. 키가 사라지면
-  클라이언트 모드(기본 ``schema_drift="raise"``)를 따른다. 포털 공개 파일 7종·TAGO 9종이다
+  클라이언트 모드(기본 ``schema_drift="raise"``)를 따른다. 포털 공개 파일 7종·TAGO 12종이다
   (``tests/data/live_2026-12-02/``).
 - 미검증(``verified=False``): 이 저장소의 운영 키로 호출하지 못해(403) 모델 alias·출력결과
   명세로만 아는 표. 추측이 틀렸을 수 있으므로 키가 사라져도 모드와 무관하게
@@ -40,6 +51,7 @@ data.go.kr 원천은 필드 이름을 예고 없이 바꾼다(예: 2026-09 휴�
 from __future__ import annotations
 
 import difflib
+import logging
 import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -54,6 +66,40 @@ SchemaDriftMode = Literal["raise", "warn"]
 
 SCHEMA_DRIFT_MODES: frozenset[str] = frozenset({"raise", "warn"})
 MAX_UNKNOWN_KEYS = 10
+MIN_ROWS_FOR_VALUE_KEYS = 3
+"""값 키를 검사하는 최소 페이지 행 수. 식별 키는 행 1개부터 검사한다."""
+
+#: 형식 변경은 ``warnings``(기본 필터는 같은 위치 경고를 한 번만 보여 준다)와 별도로
+#: 이 logger에 매번 WARNING으로 남긴다(값 없는 같은 메시지). 장기 수집기는 이 logger를 본다.
+logger = logging.getLogger("datagokr")
+
+IDENTITY_FIELDS: Mapping[str, frozenset[str]] = {
+    "PublicMuseumArtGallery": frozenset({"fclty_nm"}),
+    "PublicParkingLot": frozenset({"prkplce_no", "prkplce_nm"}),
+    "PublicTouristAttraction": frozenset({"trrsrt_nm"}),
+    "PublicSpecialStreet": frozenset({"stret_nm"}),
+    "PublicTraditionalMarket": frozenset({"mrkt_nm"}),
+    "PublicCityPark": frozenset({"manage_no", "park_nm"}),
+    "PublicRuralExperienceVillage": frozenset({"exprn_vilage_nm"}),
+    "PublicCulturalFestival": frozenset({"fstvl_nm"}),
+    "AgriWeatherObservationStation": frozenset({"obsr_spot_code", "obsr_spot_nm"}),
+    "KwaterSluiceRecord": frozenset({"obsrdt"}),
+    "TagoBusTerminal": frozenset({"terminal_id", "terminal_name"}),
+    "TagoBusCity": frozenset({"city_code", "city_name"}),
+    "TagoBusClass": frozenset({"grade_id", "grade_name"}),
+    "TagoBusTimetable": frozenset(
+        {"route_id", "dep_place_name", "arr_place_name", "dep_planned_time", "arr_planned_time"}
+    ),
+    "TagoTrainStation": frozenset({"station_id", "station_name"}),
+    "TagoTrainCity": frozenset({"city_code", "city_name"}),
+    "TagoTrainClass": frozenset({"grade_id", "grade_name"}),
+    "TagoTrainTimetable": frozenset(
+        {"train_number", "dep_place_name", "arr_place_name", "dep_planned_time",
+         "arr_planned_time"}
+    ),
+}
+"""모델별 식별 키. 운임(``charge``·``adultcharge``)·운행편 등급(``gradeNm``·
+``traingradename``)·주소·시설 정보는 값 키다."""
 _IGNORED_KEYS = frozenset({"raw"})
 
 
@@ -74,6 +120,7 @@ class FieldTable:
     expected: Mapping[str, tuple[str, ...]]
     known: frozenset[str]
     verified: bool = True
+    identity: frozenset[str] = frozenset()
 
 
 def expected_fields(
@@ -81,9 +128,14 @@ def expected_fields(
 ) -> FieldTable:
     """모델 필드 → 원천 키 alias 목록. ``optional``은 원천이 통째로 안 보낼 수 있는 필드다."""
     skip = set(optional)
-    unknown = skip - set(model_type.model_fields)
+    identity = IDENTITY_FIELDS.get(model_type.__name__)
+    if identity is None:
+        raise ValueError(f"no identity fields declared for {model_type.__name__}")
+    unknown = (skip | identity) - set(model_type.model_fields)
     if unknown:
-        raise ValueError(f"unknown optional fields for {model_type.__name__}: {sorted(unknown)}")
+        raise ValueError(f"unknown fields for {model_type.__name__}: {sorted(unknown)}")
+    if skip & identity:
+        raise ValueError(f"identity fields cannot be optional: {sorted(skip & identity)}")
     table: dict[str, tuple[str, ...]] = {}
     known: set[str] = set(_IGNORED_KEYS)
     for name, info in model_type.model_fields.items():
@@ -95,7 +147,9 @@ def expected_fields(
         known.update(aliases)
         if name not in skip:
             table[name] = tuple(aliases)
-    return FieldTable(expected=table, known=frozenset(known), verified=verified)
+    return FieldTable(
+        expected=table, known=frozenset(known), verified=verified, identity=identity
+    )
 
 
 def check_schema_drift(
@@ -105,16 +159,21 @@ def check_schema_drift(
     fields: FieldTable,
     mode: SchemaDriftMode = "raise",
 ) -> None:
-    """한 페이지의 원천 행에서 기대 필드 키가 통째로 사라졌는지 본다."""
+    """한 페이지의 원천 행에서 기대 필드 키가 통째로 사라졌는지 본다.
+
+    식별 키는 항상, 값 키는 행이 :data:`MIN_ROWS_FOR_VALUE_KEYS`개 이상일 때만 본다.
+    """
     if not rows:
         return
+    check_values = len(rows) >= MIN_ROWS_FOR_VALUE_KEYS
     present: set[str] = set()
     for row in rows:
         present.update(str(key) for key in row)
     missing = {
         name: aliases
         for name, aliases in fields.expected.items()
-        if not any(alias in present for alias in aliases)
+        if (check_values or name in fields.identity)
+        and not any(alias in present for alias in aliases)
     }
     if not missing:
         return
@@ -123,6 +182,7 @@ def check_schema_drift(
         [alias for aliases in missing.values() for alias in aliases],
     )
     error = SchemaDriftError(endpoint, missing, unknown, verified=fields.verified)
+    logger.warning(str(error))
     # 미검증 표는 추측이 틀렸을 수 있으므로 모드와 무관하게 경고만 낸다.
     if mode == "raise" and fields.verified:
         raise error

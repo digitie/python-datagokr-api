@@ -6,6 +6,7 @@ from typing import Any, Generic, TypeVar
 from pydantic import TypeAdapter, ValidationError
 
 from datagokr._schema_drift import (
+    MIN_ROWS_FOR_VALUE_KEYS,
     SchemaDriftMode,
     check_schema_drift,
     expected_fields,
@@ -50,9 +51,12 @@ RURAL_EXPERIENCE_VILLAGE_ENDPOINT = "tn_pubr_public_frhl_exprn_vilage_api"
 
 DEFAULT_MAX_PAGES = 10_000
 
-# Open API 출력결과 명세(공공데이터포털 상세 화면, 2026-12-02 확인)에 없는 모델 필드. 공개 파일에만
-# 있는 제공기관명이라 Open API 응답에서는 통째로 없을 수 있다 — 형식 변경 검사에서 뺀다.
-_FILE_ONLY_INSTT_NM = frozenset({"instt_nm"})
+# 전통시장·특화거리 Open API에서 통째로 없을 수 있는 필드 — 형식 변경 검사에서 뺀다.
+# - ``instt_nm``: 출력결과 명세(공공데이터포털 상세 화면, 2026-12-02 확인)에 없다. 공개 파일에만
+#   있는 제공기관명이다.
+# - ``instt_code``: 명세에는 있지만 공식 상세 화면에서 옮긴 기록 표본
+#   (``tests/unit/fixtures/traditional_market_page.json``)에는 없다.
+_MARKET_OPEN_API_OPTIONAL = frozenset({"instt_nm", "instt_code"})
 
 T = TypeVar("T", bound=StandardItem)
 
@@ -115,9 +119,10 @@ class StandardOpenApiService(Generic[T]):
                 items.append(self._adapter.validate_python({**row, "raw": dict(raw)}))
             except ValidationError:
                 continue
-        if raw_items and not items:
-            # 기형 행 몇 개를 건너뛰는 것은 의도다. 페이지 전체가 버려지면 형식이 바뀐 것이고,
-            # 빈 페이지로 내면 iter_pages가 그 자리에서 순회를 조용히 끝낸다.
+        if len(raw_items) >= MIN_ROWS_FOR_VALUE_KEYS and not items:
+            # 기형 행 몇 개를 건너뛰는 것은 의도다. 행이 충분한 페이지 전체가 버려지면 형식이
+            # 바뀐 것이고, 빈 페이지로 내면 iter_pages가 그 자리에서 순회를 조용히 끝낸다.
+            # 행 1~2개(마지막 페이지 등)는 기형 행일 수 있어 기존대로 건너뛴다.
             raise ResponseParseError(
                 f"{self.endpoint}: every row on page {page_no} failed validation"
             )
@@ -281,7 +286,7 @@ class SpecialStreetService(StandardFileBackedService[PublicSpecialStreet]):
             file_spec=SPECIAL_STREET_FILE,
             public_transport=public_transport,
             schema_drift=schema_drift,
-            optional_fields=_FILE_ONLY_INSTT_NM,
+            optional_fields=_MARKET_OPEN_API_OPTIONAL,
         )
 
 
@@ -300,7 +305,7 @@ class TraditionalMarketService(StandardFileBackedService[PublicTraditionalMarket
             file_spec=TRADITIONAL_MARKET_FILE,
             public_transport=public_transport,
             schema_drift=schema_drift,
-            optional_fields=_FILE_ONLY_INSTT_NM,
+            optional_fields=_MARKET_OPEN_API_OPTIONAL,
         )
 
 
