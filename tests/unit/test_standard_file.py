@@ -212,6 +212,7 @@ def test_service_without_public_transport_refuses_file() -> None:
         ("tourist_attraction", "15021141", "TRRSRT_NM", "trrsrt_nm"),
         ("city_park", "15012890", "MANAGE_NO", "manage_no"),
         ("rural_experience_village", "15013113", "EXPRN_VILAGE_NM", "exprn_vilage_nm"),
+        ("recreation_forest", "15013111", "RCRFRST_NM", "rcrfrst_nm"),
     ],
 )
 @respx.mock
@@ -301,6 +302,44 @@ async def test_rural_village_file_maps_region_programs_and_area() -> None:
         assert (item.homepage_url or "") == row["HOMEPAGE_URL"]
 
 
+@respx.mock
+async def test_recreation_forest_file_maps_phone_facilities_area_and_blanks() -> None:
+    """휴양림 파일(15013111): 2026-12-02 실측 행.
+
+    전화는 ``TELEPHONE_NUMBER``·주요시설은 ``MAIN_FCLTY_NM``·면적은 ``RCRFRST_AR``다(Open API
+    시절 krforest 파서가 읽던 ``phoneNumber``·``mstrFclty``·``rcrfrstFcltyAr``가 아니다).
+    빈 전화·수용인원은 None, ``INSTT_CODE``는 제공기관 코드 그대로다.
+    """
+    header, rows = _case("recreation_forest")
+    respx.get(HEADER_URL).respond(200, json=header)
+    respx.get(DATA_URL).respond(200, json=rows)
+    async with DataGoKrClient(max_rps=1000) as client:
+        items = [i async for i in client.recreation_forest.iter_file_all()]
+
+    chuncheon, simcheon, hampyeong = items
+    assert chuncheon.rcrfrst_nm == "춘천숲자연휴양림"
+    assert chuncheon.ctprvn_nm == "강원특별자치도"
+    assert chuncheon.rcrfrst_type == "공유림"
+    assert chuncheon.telephone_number == "033-264-1156"
+    assert chuncheon.main_fclty_nm == "숲속의집+산림휴양관+글램핑장+야영장"
+    assert chuncheon.rcrfrst_ar == pytest.approx(808043.0)
+    assert chuncheon.aceptnc_co == 100
+    assert chuncheon.admfee == "0"
+    assert chuncheon.stayng_posbl_yn == "Y"
+    assert chuncheon.rdnmadr == "강원특별자치도 춘천시 동산면 종자리로 224-104"
+    assert chuncheon.latitude == pytest.approx(37.747732)
+    assert chuncheon.longitude == pytest.approx(127.742503)
+    assert chuncheon.reference_date is not None
+    assert chuncheon.instt_code == "4181000"
+    assert chuncheon.instt_nm == "강원특별자치도 춘천시"
+    # 단위가 섞인 면적은 값 그대로 둔다(㎡로 보정하지 않는다).
+    assert simcheon.rcrfrst_ar == pytest.approx(159.0)
+    assert hampyeong.telephone_number is None
+    assert hampyeong.aceptnc_co is None
+    assert hampyeong.stayng_posbl_yn == "N"
+    assert hampyeong.raw["TELEPHONE_NUMBER"] == ""
+
+
 @pytest.mark.parametrize(
     ("name", "column", "value", "field"),
     [
@@ -311,6 +350,9 @@ async def test_rural_village_file_maps_region_programs_and_area() -> None:
         ("city_park", "APPN_NTFC_DATE", "2010.5.13.", "appn_ntfc_date"),
         ("rural_experience_village", "EXPRN_AR", "약 3ha", "exprn_ar"),
         ("rural_experience_village", "LATITUDE", "N/A", "latitude"),
+        ("recreation_forest", "ACEPTNC_CO", "약 200명", "aceptnc_co"),
+        ("recreation_forest", "RCRFRST_AR", "미상", "rcrfrst_ar"),
+        ("recreation_forest", "REFERENCE_DATE", "2026년", "reference_date"),
     ],
 )
 @respx.mock
@@ -342,3 +384,23 @@ def test_client_exposes_new_standard_services_and_catalog() -> None:
     village = get_api_catalog_entry("rural_experience_village")
     assert village.service_attr == "rural_experience_village"
     assert village.endpoint == RURAL_EXPERIENCE_VILLAGE_ENDPOINT
+
+
+async def test_client_exposes_recreation_forest_service_and_catalog() -> None:
+    from datagokr import (
+        RECREATION_FOREST_ENDPOINT,
+        PublicRecreationForest,
+        RecreationForestService,
+        get_api_catalog_entry,
+    )
+    from datagokr.services import RECREATION_FOREST_FILE
+
+    assert RECREATION_FOREST_ENDPOINT == "tn_pubr_public_rcrfrst_api"
+    assert RECREATION_FOREST_FILE.dataset_id == "15013111"
+    assert RECREATION_FOREST_FILE.table_name == "tn_pubr_public_rcrfrst_svc"
+    entry = get_api_catalog_entry("recreation_forest")
+    assert entry.service_attr == "recreation_forest"
+    assert entry.endpoint == RECREATION_FOREST_ENDPOINT
+    async with DataGoKrClient() as client:
+        assert isinstance(client.recreation_forest, RecreationForestService)
+    assert PublicRecreationForest.model_fields["telephone_number"].alias == "telephoneNumber"

@@ -8,7 +8,7 @@
 (data.go.kr) 표준데이터 Open API, 파일데이터 자동변환 API, 개별 OpenAPI 일부를 감싸는 작은
 typed Python client 라이브러리입니다. `DataGoKrClient`는 async 전용 인터페이스로 서비스별
 속성(`museum_art`, `parking`, `tourist_attraction`, `festival`, `special_street`,
-`traditional_market`, `city_park`, `rural_experience_village`, `file_data`, `agri_weather`, `kwater_sluice`, `express_bus`, `intercity_bus`, `train`)을 제공하며, 모든 응답을 Pydantic v2 모델로
+`traditional_market`, `city_park`, `rural_experience_village`, `recreation_forest`, `file_data`, `agri_weather`, `kwater_sluice`, `express_bus`, `intercity_bus`, `train`)을 제공하며, 모든 응답을 Pydantic v2 모델로
 typed 변환합니다.
 
 최근 변경 사항은 [`CHANGELOG.md`](CHANGELOG.md)의 `[Unreleased]`를 참고합니다.
@@ -17,7 +17,7 @@ typed 변환합니다.
 
 | 표면 | 진입점 | 설명 |
 |------|--------|------|
-| 표준데이터 8종 | `client.museum_art` / `client.parking` / `client.tourist_attraction` / `client.festival` / `client.special_street` / `client.traditional_market` / `client.city_park` / `client.rural_experience_village` | 박물관미술관·주차장·관광지·문화축제·지역특화거리·전통시장·도시공원·농어촌체험휴양마을 표준데이터 Open API(축제 외 7종은 포털 공개 파일도) |
+| 표준데이터 9종 | `client.museum_art` / `client.parking` / `client.tourist_attraction` / `client.festival` / `client.special_street` / `client.traditional_market` / `client.city_park` / `client.rural_experience_village` / `client.recreation_forest` | 박물관미술관·주차장·관광지·문화축제·지역특화거리·전통시장·도시공원·농어촌체험휴양마을·휴양림 표준데이터 Open API(축제 외 8종은 포털 공개 파일도) |
 | 파일데이터 자동변환 4종 | `client.file_data` | 서울 책방, 경기 무슬림 친화 음식점, 안산 세계맛집, 제주 향토음식점 raw row 보존 조회 |
 | 개별 OpenAPI 2종 | `client.agri_weather` / `client.kwater_sluice` | 농업기상 관측지점 상세정보, 한국수자원공사 수문 운영 정보 |
 | TAGO 버스 2종 | `client.express_bus` / `client.intercity_bus` | 고속·시외버스 터미널·도시·등급 및 출발/도착지 기준 운행정보 |
@@ -133,8 +133,8 @@ TAGO 열차·버스는 명시적인 결과 코드와 응답 구조를 검사한�
 나눈다. 형식 변경은 `warnings`(기본 필터는 같은 위치 경고를 한 번만 보여 준다)와 별도로
 `logging.getLogger("datagokr")`에 매번 WARNING으로 남는다.
 
-실제 응답으로 확인한 표(포털 공개 파일 7종·TAGO 12종, `tests/data/live_2026-12-02/`)만 검증된
-표다. 운영 키가 403이라 실제 응답을 보지 못한 표(표준데이터 Open API 8종 — 도시공원 포함 —,
+실제 응답으로 확인한 표(포털 공개 파일 8종·TAGO 12종, `tests/data/live_2026-12-02/`)만 검증된
+표다. 운영 키가 403이라 실제 응답을 보지 못한 표(표준데이터 Open API 9종 — 도시공원·휴양림 포함 —,
 농업기상, 수문)는 `verified=False`이고, 키가 사라져도 모드와 무관하게 경고만 낸다(오류 메시지에
 `[unverified table]`). 승인된 키로 표본을 떠서 검증으로 올리는 절차는
 `src/datagokr/_schema_drift.py` 모듈 문서에 있다.
@@ -223,6 +223,8 @@ live 테스트는 실제 data.go.kr 엔드포인트를 호출하므로 `DATA_GO_
 - 전국도시공원정보표준데이터: `tn_pubr_public_cty_park_info_api` (공공데이터포털 15012890, 연간 갱신)
 - 전국농어촌체험휴양마을표준데이터: `tn_pubr_public_frhl_exprn_vilage_api` (공공데이터포털 15013113,
   반기 갱신)
+- 전국휴양림표준데이터: `tn_pubr_public_rcrfrst_api` (공공데이터포털 15013111. 2026-12-02 운영 키 두
+  개가 모두 HTTP 403 — 공개 파일을 쓴다)
 
 전통시장·지역특화거리는 `iter_file_pages()`/`iter_file_all()`로 포털 공개 파일(15012894·15017322)을
 **서비스키 없이** 전량 받을 수 있다(2026-11-09 실측 1,393행·274행). 파일은 은퇴까지 결정하는 전체
@@ -239,6 +241,14 @@ snapshot이므로 짧거나 기형인 파일은 성공으로 내지 않고 `ApiE
 camelCase 응답 필드명은 다른 표준데이터의 명명 규칙을 따른 것이고 운영 키로는 확인하지 못했다
 (파일 경로는 실측). 관광지·도시공원·체험마을의 면적·수용인원·날짜·좌표 자유 표기는 행을 버리지 않고
 None으로 둔다(원문은 `raw`).
+
+휴양림(15013111)도 같은 `iter_file_pages()`/`iter_file_all()`을 가진다(2026-12-02 실측 186행, 테이블
+`tn_pubr_public_rcrfrst_svc`). 컬럼은 `RCRFRST_NM`·`CTPRVN_NM`·`RCRFRST_TYPE`·`RCRFRST_AR`·
+`ACEPTNC_CO`·`ADMFEE`·`STAYNG_POSBL_YN`·`MAIN_FCLTY_NM`·`RDNMADR`·`INSTITUTION_NM`·`TELEPHONE_NUMBER`·
+`HOMEPAGE_URL`·`LATITUDE`·`LONGITUDE`·`REFERENCE_DATE`(+ 행에만 `INSTT_CODE`·`INSTT_NM`)다 — 전화는
+다른 표준데이터의 `PHONE_NUMBER`가 아니라 `TELEPHONE_NUMBER`이고, 지번주소 컬럼은 없다. 관리번호가
+없고 `INSTT_CODE`는 제공기관 코드라 휴양림 여러 곳이 공유한다(고유 120개) — 휴양림명·시도로 자연키를
+만든다(그것도 4쌍이 겹친다). `RCRFRST_AR`(명세 ㎡)은 단위가 섞여 19행이 1,000 미만이다.
 
 전국체육시설표준데이터(15096288)는 포털 공개 파일이 없다 — 파일 헤더가 `totalCount` 0·컬럼 1개를
 돌려주고 상세 화면의 제공형태가 REST(국민체육진흥공단 OpenAPI, 실시간)뿐이다(2026-11-29 확인).

@@ -9,17 +9,24 @@
 
 ### Added
 
+- `DataGoKrClient.recreation_forest`(전국휴양림표준데이터 15013111, `PublicRecreationForest`,
+  `RecreationForestService`, `RECREATION_FOREST_FILE`). Open API(`tn_pubr_public_rcrfrst_api`)는
+  운영 키 두 개가 모두 403이라 포털 공개 파일(`iter_file_pages()/iter_file_all()`, 서비스키 없음)을
+  쓴다. 2026-12-02 실측 186행 — 컬럼표를 실측으로 검증(`verified=True`)하고 3행을
+  `tests/data/live_2026-12-02/`에 둔다. 전화는 `TELEPHONE_NUMBER`, 주요시설은 `MAIN_FCLTY_NM`,
+  면적은 `RCRFRST_AR`(단위 혼재)다. 수용인원·면적·날짜 자유 표기는 행을 버리지 않고 None(원문은
+  `raw`).
 - **원천 형식 변경 감지**: 표준데이터 Open API·포털 공개 파일·TAGO·농업기상·수문 응답마다
   모델 필드의 키가 페이지 행 **전체에서** 사라졌는지 본다. 사라졌으면
   `SchemaDriftError`(`ResponseParseError` 하위, `endpoint`·`missing`·`unknown_keys`, 값은 싣지
   않음)를 낸다. 값이 빈 키·희소 필드·새 키는 정상이다. 기본은 실패이고
   `DataGoKrClient(schema_drift="warn")`(각 service 생성자에도 같은 인자)으로 경고만 낼 수 있다.
-  실제 응답으로 확인하지 못한 표(표준데이터 Open API 8종·농업기상·수문, 운영 키 403)는
+  실제 응답으로 확인하지 못한 표(표준데이터 Open API 9종·농업기상·수문, 운영 키 403)는
   미검증(`verified=False`)이라 모드와 무관하게 경고만 낸다. 검증 승격 절차는
   `datagokr/_schema_drift.py` 모듈 문서. 식별 키(id·이름·운행 시각)는 항상, 값 키(요금·등급·
   주소 등)는 페이지 행이 3개 이상일 때만 검사한다. 형식 변경은 `datagokr` logger에도 매번
   WARNING으로 남는다.
-  2026-12-02 실제 응답(공개 파일 7종·TAGO 12종)을 `tests/data/live_2026-12-02/`에 오프라인
+  2026-12-02 실제 응답(공개 파일 8종·TAGO 12종)을 `tests/data/live_2026-12-02/`에 오프라인
   표본으로 둔다.
 
 ### Fixed

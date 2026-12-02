@@ -19,6 +19,7 @@ from datagokr.models import (
     PublicCulturalFestival,
     PublicMuseumArtGallery,
     PublicParkingLot,
+    PublicRecreationForest,
     PublicRuralExperienceVillage,
     PublicSpecialStreet,
     PublicTouristAttraction,
@@ -31,6 +32,7 @@ from datagokr.services.standard_file import (
     CITY_PARK_FILE,
     MUSEUM_ART_GALLERY_FILE,
     PARKING_LOT_FILE,
+    RECREATION_FOREST_FILE,
     RURAL_EXPERIENCE_VILLAGE_FILE,
     SPECIAL_STREET_FILE,
     TOURIST_ATTRACTION_FILE,
@@ -48,6 +50,7 @@ SPECIAL_STREET_ENDPOINT = "tn_pubr_public_area_spcliz_stret_api"
 TRADITIONAL_MARKET_ENDPOINT = "tn_pubr_public_trdit_mrkt_api"
 CITY_PARK_ENDPOINT = "tn_pubr_public_cty_park_info_api"
 RURAL_EXPERIENCE_VILLAGE_ENDPOINT = "tn_pubr_public_frhl_exprn_vilage_api"
+RECREATION_FOREST_ENDPOINT = "tn_pubr_public_rcrfrst_api"
 
 DEFAULT_MAX_PAGES = 10_000
 
@@ -74,7 +77,7 @@ class StandardOpenApiService(Generic[T]):
         optional_fields: Iterable[str] = (),
         schema_verified: bool = False,
     ) -> None:
-        # 표준데이터 Open API 8종은 운영 키가 403이라 실제 응답으로 확인하지 못했다(2026-12-02) —
+        # 표준데이터 Open API 9종은 운영 키가 403이라 실제 응답으로 확인하지 못했다(2026-12-02) —
         # 표는 미검증이고 키가 사라져도 경고만 낸다. 승격 절차는 ``datagokr._schema_drift``.
         self._transport = transport
         self.endpoint = endpoint
@@ -346,6 +349,31 @@ class RuralExperienceVillageService(StandardFileBackedService[PublicRuralExperie
             file_spec=RURAL_EXPERIENCE_VILLAGE_FILE,
             public_transport=public_transport,
             schema_drift=schema_drift,
+        )
+
+
+class RecreationForestService(StandardFileBackedService[PublicRecreationForest]):
+    """전국휴양림표준데이터(15013111). Open API는 키마다 활용신청이 필요하다.
+
+    2026-12-02 운영 키 두 개가 Open API에서 모두 403이었다 — 공개 파일(``iter_file_*``)을 쓴다.
+    ``instt_nm``(제공기관명)은 공개 파일에만 있어 Open API 형식 변경 검사에서 뺀다.
+    """
+
+    def __init__(
+        self,
+        *,
+        transport: AsyncTransport,
+        public_transport: AsyncTransport | None = None,
+        schema_drift: SchemaDriftMode = "raise",
+    ) -> None:
+        super().__init__(
+            transport=transport,
+            endpoint=RECREATION_FOREST_ENDPOINT,
+            model_type=PublicRecreationForest,
+            file_spec=RECREATION_FOREST_FILE,
+            public_transport=public_transport,
+            schema_drift=schema_drift,
+            optional_fields=frozenset({"instt_nm"}),
         )
 
 

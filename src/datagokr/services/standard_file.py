@@ -6,7 +6,8 @@
 (2026-11-09 실측: 전통시장 1,393행·지역특화거리 274행).
 
 주차장·박물관미술관·관광지 파일도 같은 경로·같은 검산 규칙을 쓴다(2026-11-10). 도시공원·
-농어촌체험휴양마을도 같다(2026-11-29). 전국체육시설표준데이터(15096288)는 이 경로에 파일이 없다
+농어촌체험휴양마을도 같다(2026-11-29). 휴양림도 같다(2026-12-02 — Open API는 운영 키 403).
+전국체육시설표준데이터(15096288)는 이 경로에 파일이 없다
 (``totalCount`` 0, 컬럼 1개 — 제공형태가 REST뿐이다). 선언
 건수가 0이거나 포털 다운로드 상한(5만 건)에 닿으면 거부, 페이지 길이가 선언과 다르면 거부,
 순회 전후 메타데이터가 바뀌면 거부. 소비자는 전체 순회가 끝난 뒤에만 게시(은퇴 포함)한다.
@@ -113,6 +114,17 @@ RURAL_EXPERIENCE_VILLAGE_FILE = StandardFileSpec(
     ),
 )
 
+# 2026-12-02 실측 — 전국휴양림표준데이터 186행. Open API(``tn_pubr_public_rcrfrst_api``)는 운영
+# 키 두 개가 모두 403이지만 공개 파일은 받는다. 행에는 ``colNmList``에 없는 ``INSTT_CODE``·
+# ``INSTT_NM``도 실린다.
+RECREATION_FOREST_FILE = StandardFileSpec(
+    dataset_id="15013111",
+    table_name="tn_pubr_public_rcrfrst_svc",
+    required_columns=frozenset(
+        {"RCRFRST_NM", "CTPRVN_NM", "RDNMADR", "LATITUDE", "LONGITUDE"}
+    ),
+)
+
 
 def _error(code: str, spec: StandardFileSpec, detail: str = "") -> ApiErrorResponse:
     message = f"public standard file {spec.dataset_id} validation failed"
@@ -168,7 +180,7 @@ class StandardFileSource(Generic[T]):
         self.spec = spec
         self._adapter: TypeAdapter[T] = TypeAdapter(model_type)
         self._schema_drift = validate_mode(schema_drift)
-        # 파일 행은 빈 값도 키로 싣는다(2026-12-02 실측 7종 — 모델 필드 전부가 모든 행에 있다).
+        # 파일 행은 빈 값도 키로 싣는다(2026-12-02 실측 8종 — 모델 필드 전부가 모든 행에 있다).
         # 그래서 선택 필드 없이 모델 필드 전부를 기대한다.
         self._fields = expected_fields(model_type)
 
@@ -249,6 +261,7 @@ __all__ = [
     "HEADER_URL",
     "MUSEUM_ART_GALLERY_FILE",
     "PARKING_LOT_FILE",
+    "RECREATION_FOREST_FILE",
     "RURAL_EXPERIENCE_VILLAGE_FILE",
     "SPECIAL_STREET_FILE",
     "TOURIST_ATTRACTION_FILE",
