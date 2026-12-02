@@ -78,12 +78,15 @@ class DataGoKrOpenApiService(Generic[T]):
         strict_tago_response: bool = False,
         schema_drift: SchemaDriftMode = "raise",
         optional_fields: Iterable[str] = (),
+        schema_verified: bool = True,
     ) -> None:
         self._transport = transport
         self.endpoint = endpoint
         self._adapter: TypeAdapter[T] = TypeAdapter(model_type)
         self._schema_drift = validate_mode(schema_drift)
-        self._fields = expected_fields(model_type, optional=optional_fields)
+        self._fields = expected_fields(
+            model_type, optional=optional_fields, verified=schema_verified
+        )
         self._page_no_param = page_no_param
         self._num_rows_param = num_rows_param
         self._response_type_param = response_type_param
@@ -217,6 +220,8 @@ class AgriWeatherService:
             body_item_keys=("item", "items", "row"),
             default_num_of_rows=10,
             schema_drift=schema_drift,
+            # 운영 키 403 — 실제 응답 미확인(2026-12-02). 경고만 낸다.
+            schema_verified=False,
         )
 
     async def station_list(
@@ -242,6 +247,7 @@ class AgriWeatherService:
 
 
 # 응답 행이 댐 코드를 싣지 않을 수 있어 요청 값으로 채운다(``_with_damcode``) — 검사에서 뺀다.
+# 수문 표는 운영 키 403이라 실제 응답 미확인(2026-12-02) — ``schema_verified=False``로 경고만 낸다.
 _KWATER_OPTIONAL = frozenset({"damcode"})
 # 고속버스 터미널 목록은 도시명을 싣지 않는다(2026-12-02 실측: terminalId·terminalNm뿐). 시외버스는
 # 싣는다 — 같은 모델을 쓰므로 고속버스 쪽에서만 뺀다.
@@ -260,6 +266,7 @@ class KwaterSluiceService:
             model_type=KwaterSluiceRecord,
             schema_drift=schema_drift,
             optional_fields=_KWATER_OPTIONAL,
+            schema_verified=False,
         )
         self.ten_minutes = DataGoKrOpenApiService[KwaterSluiceRecord](
             transport=transport,
@@ -267,6 +274,7 @@ class KwaterSluiceService:
             model_type=KwaterSluiceRecord,
             schema_drift=schema_drift,
             optional_fields=_KWATER_OPTIONAL,
+            schema_verified=False,
         )
         self.daily = DataGoKrOpenApiService[KwaterSluiceRecord](
             transport=transport,
@@ -274,6 +282,7 @@ class KwaterSluiceService:
             model_type=KwaterSluiceRecord,
             schema_drift=schema_drift,
             optional_fields=_KWATER_OPTIONAL,
+            schema_verified=False,
         )
 
     async def hour_list(

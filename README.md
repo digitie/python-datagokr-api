@@ -128,6 +128,12 @@ TAGO 열차·버스는 명시적인 결과 코드와 응답 구조를 검사한�
 수문 정보의 `damcode`). 기본은 실패이고, 꼭 필요하면
 `DataGoKrClient(schema_drift="warn")`으로 `SchemaDriftWarning`만 내고 계속할 수 있다.
 
+실제 응답으로 확인한 표(포털 공개 파일 7종·TAGO 9종, `tests/data/live_2026-12-02/`)만 검증된
+표다. 운영 키가 403이라 실제 응답을 보지 못한 표(표준데이터 Open API 8종 — 도시공원 포함 —,
+농업기상, 수문)는 `verified=False`이고, 키가 사라져도 모드와 무관하게 경고만 낸다(오류 메시지에
+`[unverified table]`). 승인된 키로 표본을 떠서 검증으로 올리는 절차는
+`src/datagokr/_schema_drift.py` 모듈 문서에 있다.
+
 같은 경로에서 응답 구조 이상도 빈 결과로 삼키지 않는다. Open API 페이지의 모든 행이 모델 검증에
 실패하거나, 선언 건수(`totalCount`)로는 행이 있어야 하는 페이지에 항목이 없으면
 `ResponseParseError`다. 파일데이터 자동변환(`file_data`)은 원본 row를 그대로 돌려주는 raw

@@ -33,9 +33,20 @@ from datagokr.models import (
     TagoTrainTimetable,
 )
 from datagokr.services import (
+    TRADITIONAL_MARKET_ENDPOINT,
+    AgriWeatherService,
     CityParkService,
     CulturalFestivalService,
+    KwaterSluiceService,
+    MuseumArtGalleryService,
+    ParkingLotService,
+    RuralExperienceVillageService,
+    SpecialStreetService,
+    StandardOpenApiService,
     TagoExpressBusService,
+    TagoIntercityBusService,
+    TagoTrainService,
+    TouristAttractionService,
     TraditionalMarketService,
 )
 from datagokr.services.standard_file import DATA_URL, HEADER_URL
@@ -125,12 +136,20 @@ async def test_renamed_key_on_every_row_raises_with_unknown_keys_and_no_values()
     rows = [{**row} for row in json.loads(_market_page())["response"]["body"]["items"]]
     for row in rows:
         row["mrktNmV2"] = row.pop("mrktNm")
-    service = TraditionalMarketService(transport=FakeTransport(_standard_page(rows)))
+    # 승격(검증) 뒤의 표를 흉내 낸다 — 기본 전통시장 Open API 표는 미검증이라 경고만 낸다.
+    service = StandardOpenApiService(
+        transport=FakeTransport(_standard_page(rows)),
+        endpoint=TRADITIONAL_MARKET_ENDPOINT,
+        model_type=PublicTraditionalMarket,
+        optional_fields={"instt_nm"},
+        schema_verified=True,
+    )
 
     with pytest.raises(SchemaDriftError) as caught:
         await service.list()
 
     error = caught.value
+    assert error.verified
     assert isinstance(error, ResponseParseError)
     assert error.endpoint == "tn_pubr_public_trdit_mrkt_api"
     assert error.missing == {"mrkt_nm": ("mrktNm", "mrkt_nm")}
@@ -203,10 +222,13 @@ def test_invalid_mode_is_rejected() -> None:
 
 
 def test_drift_error_survives_pickle() -> None:
-    error = SchemaDriftError("endpoint", {"mrkt_nm": ("mrktNm", "mrkt_nm")}, ("mrktNmV2",))
+    error = SchemaDriftError(
+        "endpoint", {"mrkt_nm": ("mrktNm", "mrkt_nm")}, ("mrktNmV2",), verified=False
+    )
 
     restored = pickle.loads(pickle.dumps(error))
 
+    assert restored.verified is False
     assert restored.missing == error.missing
     assert restored.unknown_keys == ("mrktNmV2",)
     assert str(restored) == str(error)
@@ -284,3 +306,53 @@ def _market_page() -> str:
     for row in payload["response"]["body"]["items"]:
         row.setdefault("instt_code", "")
     return json.dumps(payload, ensure_ascii=False)
+
+
+UNVERIFIED_SERVICES = (
+    MuseumArtGalleryService,
+    ParkingLotService,
+    TouristAttractionService,
+    CulturalFestivalService,
+    SpecialStreetService,
+    TraditionalMarketService,
+    CityParkService,
+    RuralExperienceVillageService,
+)
+"""운영 키 403으로 실제 응답을 확인하지 못한 표준데이터 Open API(2026-12-02). 승격 절차는
+``datagokr._schema_drift`` 모듈 문서."""
+
+
+@pytest.mark.parametrize("service_type", UNVERIFIED_SERVICES)
+def test_unverified_open_api_tables_are_marked(service_type: type[Any]) -> None:
+    service = service_type(transport=FakeTransport())
+
+    assert service._fields.verified is False
+
+
+def test_unverified_and_verified_openapi_facades() -> None:
+    transport = FakeTransport()
+    agri = AgriWeatherService(transport=transport)
+    kwater = KwaterSluiceService(transport=transport)
+    express = TagoExpressBusService(transport=transport)
+    intercity = TagoIntercityBusService(transport=transport)
+    train = TagoTrainService(transport=transport)
+
+    assert agri.observation_stations._fields.verified is False
+    for endpoint in (kwater.hourly, kwater.ten_minutes, kwater.daily):
+        assert endpoint._fields.verified is False
+    for endpoint in (express.terminals, express.timetables, intercity.terminals,
+                     train.stations, train.timetables):
+        assert endpoint._fields.verified is True
+
+
+async def test_unverified_table_only_warns_even_in_raise_mode() -> None:
+    rows = [{**row} for row in json.loads(_market_page())["response"]["body"]["items"]]
+    for row in rows:
+        row["mrktNmV2"] = row.pop("mrktNm")
+    service = TraditionalMarketService(transport=FakeTransport(_standard_page(rows)))
+
+    with pytest.warns(SchemaDriftWarning, match=r"unverified table.*mrkt_nm"):
+        page = await service.list()
+
+    assert page.items and all(item.mrkt_nm is None for item in page.items)
+

@@ -68,13 +68,18 @@ class StandardOpenApiService(Generic[T]):
         model_type: type[T],
         schema_drift: SchemaDriftMode = "raise",
         optional_fields: Iterable[str] = (),
+        schema_verified: bool = False,
     ) -> None:
+        # 표준데이터 Open API 8종은 운영 키가 403이라 실제 응답으로 확인하지 못했다(2026-12-02) —
+        # 표는 미검증이고 키가 사라져도 경고만 낸다. 승격 절차는 ``datagokr._schema_drift``.
         self._transport = transport
         self.endpoint = endpoint
         self._model_type = model_type
         self._adapter: TypeAdapter[T] = TypeAdapter(model_type)
         self._schema_drift = validate_mode(schema_drift)
-        self._fields = expected_fields(model_type, optional=optional_fields)
+        self._fields = expected_fields(
+            model_type, optional=optional_fields, verified=schema_verified
+        )
 
     async def list(
         self,

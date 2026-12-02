@@ -13,6 +13,28 @@ data.go.kr 원천은 필드 이름을 예고 없이 바꾼다(예: 2026-09 휴�
 
 기대 필드 표는 모델의 ``model_fields``(alias와 필드명)에서 만들고, 원천 명세상 통째로 없을 수
 있는 필드는 service가 ``optional``로 명시해 뺀다.
+
+## 검증된 표와 미검증 표
+
+- 검증(``verified=True``, 기본): 실제 응답 표본으로 키가 온다는 것을 확인한 표. 키가 사라지면
+  클라이언트 모드(기본 ``schema_drift="raise"``)를 따른다. 포털 공개 파일 7종·TAGO 9종이다
+  (``tests/data/live_2026-12-02/``).
+- 미검증(``verified=False``): 이 저장소의 운영 키로 호출하지 못해(403) 모델 alias·출력결과
+  명세로만 아는 표. 추측이 틀렸을 수 있으므로 키가 사라져도 모드와 무관하게
+  :class:`SchemaDriftWarning` 경고만 낸다. 표준데이터 Open API 8종(도시공원 포함)·농업기상·
+  수문이다.
+
+미검증 표를 검증으로 올리는 법:
+
+1. 그 서비스가 활용승인된 키로 읽기 전용 GET을 한두 번 해 실제 응답을 뜬다(키는 출력하지 않고,
+   응답 본문의 키도 지운다).
+2. 행 몇 개를 ``tests/data/live_<YYYY-MM-DD>/``에 남긴다(개인 이름 같은 값은 가린다).
+3. service 생성에서 ``schema_verified=False``를 지운다(표준데이터는
+   ``StandardOpenApiService``의 기본값, 농업기상·수문은 ``services/openapi.py``의 facade).
+   실측과 다른 alias는 모델에서 실측에 맞추고, 원천이 통째로 안 보내는 필드는
+   ``optional_fields``로 옮긴다.
+4. ``tests/unit/test_schema_drift.py``에 새 표본이 현재 표와 맞는다는 시험을 더하고,
+   ``UNVERIFIED_SERVICES``에서 그 service를 뺀다.
 """
 
 from __future__ import annotations
@@ -51,9 +73,12 @@ class FieldTable:
 
     expected: Mapping[str, tuple[str, ...]]
     known: frozenset[str]
+    verified: bool = True
 
 
-def expected_fields(model_type: type[BaseModel], *, optional: Iterable[str] = ()) -> FieldTable:
+def expected_fields(
+    model_type: type[BaseModel], *, optional: Iterable[str] = (), verified: bool = True
+) -> FieldTable:
     """모델 필드 → 원천 키 alias 목록. ``optional``은 원천이 통째로 안 보낼 수 있는 필드다."""
     skip = set(optional)
     unknown = skip - set(model_type.model_fields)
@@ -70,7 +95,7 @@ def expected_fields(model_type: type[BaseModel], *, optional: Iterable[str] = ()
         known.update(aliases)
         if name not in skip:
             table[name] = tuple(aliases)
-    return FieldTable(expected=table, known=frozenset(known))
+    return FieldTable(expected=table, known=frozenset(known), verified=verified)
 
 
 def check_schema_drift(
@@ -97,8 +122,9 @@ def check_schema_drift(
         sorted(present - fields.known),
         [alias for aliases in missing.values() for alias in aliases],
     )
-    error = SchemaDriftError(endpoint, missing, unknown)
-    if mode == "raise":
+    error = SchemaDriftError(endpoint, missing, unknown, verified=fields.verified)
+    # 미검증 표는 추측이 틀렸을 수 있으므로 모드와 무관하게 경고만 낸다.
+    if mode == "raise" and fields.verified:
         raise error
     warnings.warn(str(error), SchemaDriftWarning, stacklevel=3)
 

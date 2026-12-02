@@ -14,6 +14,9 @@
   `SchemaDriftError`(`ResponseParseError` 하위, `endpoint`·`missing`·`unknown_keys`, 값은 싣지
   않음)를 낸다. 값이 빈 키·희소 필드·새 키는 정상이다. 기본은 실패이고
   `DataGoKrClient(schema_drift="warn")`(각 service 생성자에도 같은 인자)으로 경고만 낼 수 있다.
+  실제 응답으로 확인하지 못한 표(표준데이터 Open API 8종·농업기상·수문, 운영 키 403)는
+  미검증(`verified=False`)이라 모드와 무관하게 경고만 낸다. 검증 승격 절차는
+  `datagokr/_schema_drift.py` 모듈 문서.
   2026-12-02 실제 응답(공개 파일 7종·TAGO 9종)을 `tests/data/live_2026-12-02/`에 오프라인
   표본으로 둔다.
 

@@ -45,24 +45,37 @@ class SchemaDriftError(ResponseParseError):
         endpoint: str,
         missing: Mapping[str, tuple[str, ...]],
         unknown_keys: tuple[str, ...] = (),
+        *,
+        verified: bool = True,
     ) -> None:
         self.endpoint = endpoint
+        self.verified = verified
         self.missing: dict[str, tuple[str, ...]] = dict(missing)
         self.unknown_keys = tuple(unknown_keys)
         fields = ", ".join(
             f"{name}({'|'.join(aliases)})" for name, aliases in sorted(self.missing.items())
         )
-        message = f"{endpoint}: response schema drift — missing keys for {fields}"
+        label = "" if verified else " [unverified table]"
+        message = f"{endpoint}: response schema drift{label} — missing keys for {fields}"
         if self.unknown_keys:
             message += f"; unrecognized keys: {', '.join(self.unknown_keys)}"
         super().__init__(message)
 
-    def __reduce__(
-        self,
-    ) -> tuple[
-        type[SchemaDriftError], tuple[str, dict[str, tuple[str, ...]], tuple[str, ...]]
-    ]:
-        return (self.__class__, (self.endpoint, self.missing, self.unknown_keys))
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (
+            _rebuild_schema_drift_error,
+            (self.__class__, self.endpoint, self.missing, self.unknown_keys, self.verified),
+        )
+
+
+def _rebuild_schema_drift_error(
+    cls: type[SchemaDriftError],
+    endpoint: str,
+    missing: dict[str, tuple[str, ...]],
+    unknown_keys: tuple[str, ...],
+    verified: bool,
+) -> SchemaDriftError:
+    return cls(endpoint, missing, unknown_keys, verified=verified)
 
 
 @dataclass
