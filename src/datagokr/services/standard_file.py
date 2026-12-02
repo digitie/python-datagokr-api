@@ -57,6 +57,9 @@ class StandardFileSpec:
     """원천 서비스 테이블(``svcTableNm``) — 다른 dataset을 받는 사고를 막는다."""
     required_columns: frozenset[str]
     """``colNmList``에 반드시 있어야 하는 대문자 컬럼."""
+    optional_fields: frozenset[str] = frozenset()
+    """형식 변경 검사에서 빼는 모델 필드 — 행에만 실리는 컬럼(``colNmList`` 밖)이나 소비자가 읽지
+    않는 컬럼. 포털이 이런 컬럼 이름을 바꿔도 파일 전체를 거부하지 않는다(값은 None, 원문은 raw)."""
 
 
 TRADITIONAL_MARKET_FILE = StandardFileSpec(
@@ -123,6 +126,9 @@ RECREATION_FOREST_FILE = StandardFileSpec(
     required_columns=frozenset(
         {"RCRFRST_NM", "CTPRVN_NM", "RDNMADR", "LATITUDE", "LONGITUDE"}
     ),
+    # ``INSTT_CODE``·``INSTT_NM``은 ``colNmList`` 밖(행에만)이고, 관리기관명·면적(단위 혼재)은
+    # 알려진 소비자(kor-travel-map)가 읽지 않는다 — 이름이 바뀌어도 수집을 멈추지 않는다.
+    optional_fields=frozenset({"instt_code", "instt_nm", "institution_nm", "rcrfrst_ar"}),
 )
 
 
@@ -181,8 +187,8 @@ class StandardFileSource(Generic[T]):
         self._adapter: TypeAdapter[T] = TypeAdapter(model_type)
         self._schema_drift = validate_mode(schema_drift)
         # 파일 행은 빈 값도 키로 싣는다(2026-12-02 실측 8종 — 모델 필드 전부가 모든 행에 있다).
-        # 그래서 선택 필드 없이 모델 필드 전부를 기대한다.
-        self._fields = expected_fields(model_type)
+        # 그래서 spec이 명시한 선택 필드 밖의 모델 필드 전부를 기대한다.
+        self._fields = expected_fields(model_type, optional=spec.optional_fields)
 
     async def iter_pages(
         self, *, num_of_rows: int = MAX_FILE_PAGE_SIZE, max_pages: int | None = None,

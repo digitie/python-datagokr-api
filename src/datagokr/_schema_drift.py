@@ -81,7 +81,8 @@ IDENTITY_FIELDS: Mapping[str, frozenset[str]] = {
     "PublicTraditionalMarket": frozenset({"mrkt_nm"}),
     "PublicCityPark": frozenset({"manage_no", "park_nm"}),
     "PublicRuralExperienceVillage": frozenset({"exprn_vilage_nm"}),
-    "PublicRecreationForest": frozenset({"rcrfrst_nm"}),
+    # 휴양림은 관리번호가 없어 소비자가 휴양림명·시도명으로 자연키를 만든다 — 둘 다 식별 키다.
+    "PublicRecreationForest": frozenset({"rcrfrst_nm", "ctprvn_nm"}),
     "PublicCulturalFestival": frozenset({"fstvl_nm"}),
     "AgriWeatherObservationStation": frozenset({"obsr_spot_code", "obsr_spot_nm"}),
     "KwaterSluiceRecord": frozenset({"obsrdt"}),

@@ -248,7 +248,9 @@ None으로 둔다(원문은 `raw`).
 `HOMEPAGE_URL`·`LATITUDE`·`LONGITUDE`·`REFERENCE_DATE`(+ 행에만 `INSTT_CODE`·`INSTT_NM`)다 — 전화는
 다른 표준데이터의 `PHONE_NUMBER`가 아니라 `TELEPHONE_NUMBER`이고, 지번주소 컬럼은 없다. 관리번호가
 없고 `INSTT_CODE`는 제공기관 코드라 휴양림 여러 곳이 공유한다(고유 120개) — 휴양림명·시도로 자연키를
-만든다(그것도 4쌍이 겹친다). `RCRFRST_AR`(명세 ㎡)은 단위가 섞여 19행이 1,000 미만이다.
+만든다(그것도 4쌍이 겹친다). `RCRFRST_AR`(명세 ㎡)은 단위가 섞여 19행이 1,000 미만이다. 형식 변경 검사의 식별 키는 휴양림명·시도명이고,
+`INSTT_CODE`·`INSTT_NM`·`INSTITUTION_NM`·`RCRFRST_AR`은 이름이 바뀌어도 파일을 거부하지 않는다
+(`StandardFileSpec.optional_fields`).
 
 전국체육시설표준데이터(15096288)는 포털 공개 파일이 없다 — 파일 헤더가 `totalCount` 0·컬럼 1개를
 돌려주고 상세 화면의 제공형태가 REST(국민체육진흥공단 OpenAPI, 실시간)뿐이다(2026-11-29 확인).

@@ -15,7 +15,8 @@
   쓴다. 2026-12-02 실측 186행 — 컬럼표를 실측으로 검증(`verified=True`)하고 3행을
   `tests/data/live_2026-12-02/`에 둔다. 전화는 `TELEPHONE_NUMBER`, 주요시설은 `MAIN_FCLTY_NM`,
   면적은 `RCRFRST_AR`(단위 혼재)다. 수용인원·면적·날짜 자유 표기는 행을 버리지 않고 None(원문은
-  `raw`).
+  `raw`). 식별 키는 휴양림명·시도명(행 1개 페이지에서도 검사). 행에만 실리는 `INSTT_CODE`·`INSTT_NM`과
+  관리기관명·면적은 형식 변경 검사에서 뺀다(`StandardFileSpec.optional_fields`) — 이름이 바뀌어도 수집을 멈추지 않는다.
 - **원천 형식 변경 감지**: 표준데이터 Open API·포털 공개 파일·TAGO·농업기상·수문 응답마다
   모델 필드의 키가 페이지 행 **전체에서** 사라졌는지 본다. 사라졌으면
   `SchemaDriftError`(`ResponseParseError` 하위, `endpoint`·`missing`·`unknown_keys`, 값은 싣지

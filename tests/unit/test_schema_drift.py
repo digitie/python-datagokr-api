@@ -341,6 +341,49 @@ async def test_recreation_forest_file_with_renamed_phone_column_raises() -> None
     assert caught.value.unknown_keys[0] == "phone_number"
 
 
+@pytest.mark.parametrize("column", ["INSTT_CODE", "INSTT_NM", "INSTITUTION_NM", "RCRFRST_AR"])
+@respx.mock
+async def test_recreation_forest_file_tolerates_renamed_unused_columns(column: str) -> None:
+    """행에만 실리는 컬럼(``INSTT_*``)과 소비자가 안 읽는 컬럼은 이름이 바뀌어도 수집을 계속한다.
+
+    값은 None이 되고 원문은 ``raw``에 남는다.
+    """
+    header = deepcopy(_FILES["recreation_forest"]["header"])
+    rows = deepcopy(_FILES["recreation_forest"]["rows"])
+    header["totalCount"] = len(rows)
+    for row in rows:
+        row[f"{column}_V2"] = row.pop(column)
+    respx.get(HEADER_URL).mock(return_value=httpx.Response(200, json=header))
+    respx.get(DATA_URL).mock(return_value=httpx.Response(200, json=rows))
+
+    async with DataGoKrClient(max_rps=1000) as client:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            items = [item async for item in client.recreation_forest.iter_file_all()]
+
+    field = column.lower()
+    assert len(items) == len(rows)
+    assert all(getattr(item, field) is None for item in items)
+    assert all(f"{column}_V2" in item.raw for item in items)
+
+
+@respx.mock
+async def test_recreation_forest_sido_is_an_identity_key_even_on_one_row() -> None:
+    """시도명은 소비자 자연키의 절반이다 — 행이 1개뿐인 페이지에서도 사라지면 거부한다."""
+    header = deepcopy(_FILES["recreation_forest"]["header"])
+    rows = deepcopy(_FILES["recreation_forest"]["rows"])[:1]
+    header["totalCount"] = 1
+    rows[0]["CTPRVN"] = rows[0].pop("CTPRVN_NM")
+    respx.get(HEADER_URL).mock(return_value=httpx.Response(200, json=header))
+    respx.get(DATA_URL).mock(return_value=httpx.Response(200, json=rows))
+
+    async with DataGoKrClient(max_rps=1000) as client:
+        with pytest.raises(SchemaDriftError) as caught:
+            _ = [page async for page in client.recreation_forest.iter_file_pages()]
+
+    assert caught.value.missing == {"ctprvn_nm": ("ctprvnNm", "ctprvn_nm")}
+
+
 def _market_page() -> str:
     """전통시장 Open API 기록 표본(공식 상세 화면 행을 명세 항목명으로 옮긴 것) 그대로."""
     path = Path(__file__).parent / "fixtures" / "traditional_market_page.json"
