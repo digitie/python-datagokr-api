@@ -42,3 +42,20 @@ async def send_after_token(
         request = next_request
         if rate_limiter is not None:
             await rate_limiter.acquire()
+
+
+class BorrowedAsyncTransport(httpx.AsyncBaseTransport):
+    """호출자가 주입한 transport를 빌려 쓴다 — 라이브러리 client가 닫혀도 닫지 않는다.
+
+    httpx ``AsyncClient.aclose()``는 자기 transport를 닫는다. 주입 transport의 수명은
+    호출자 몫이므로 이 얇은 proxy로 감싸 ``aclose``를 무시한다.
+    """
+
+    def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+        self._inner = inner
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return await self._inner.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        return None

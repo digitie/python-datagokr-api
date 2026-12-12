@@ -5,6 +5,8 @@ from dataclasses import replace
 from types import TracebackType
 from typing import Any
 
+import httpx
+
 from datagokr._ratelimit import AsyncTokenBucket
 from datagokr._schema_drift import SchemaDriftMode, validate_mode
 from datagokr.catalog import get_api_catalog_entry
@@ -42,11 +44,17 @@ class DataGoKrClient:
         max_rps: float = 5.0,
         rate_limiter: AsyncTokenBucket | None = None,
         schema_drift: SchemaDriftMode = "raise",
+        http_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """``schema_drift``: 원천 응답에서 모델 필드의 키가 페이지 전체에서 사라졌을 때의 처리.
 
         기본 ``"raise"``는 :class:`datagokr.exceptions.SchemaDriftError`를 낸다. ``"warn"``은
         :class:`datagokr.SchemaDriftWarning`만 내고 계속한다(해당 필드는 ``None``이 된다).
+
+        ``http_transport``: 모든 HTTP 호출(서비스키 Open API·공개 파일 다운로드, redirect 포함)이
+        지나갈 httpx transport(예: 호출 로그 래퍼). 라이브러리의 timeout·redirect 설정은 그대로다.
+        **빌려 쓴다** — ``aclose()``가 닫지 않으므로 호출자가 닫는다. 연결 한도·재시도 같은
+        transport 수준 옵션은 호출자가 정한다. 생략하면 종전과 같은 기본 transport를 쓴다.
         """
         drift = validate_mode(schema_drift)
         self.config = DataGoKrConfig.from_env(
@@ -55,10 +63,14 @@ class DataGoKrClient:
             timeout=timeout,
             max_rps=max_rps,
         )
-        self._transport = AsyncHttpxTransport(self.config, rate_limiter=rate_limiter)
+        self._transport = AsyncHttpxTransport(
+            self.config, rate_limiter=rate_limiter, http_transport=http_transport,
+        )
         # 공개 파일 다운로드에는 설정된 서비스키도 보내지 않는다. TPS 예산은 공유한다.
         self._public_transport = AsyncHttpxTransport(
-            replace(self.config, api_key=None), rate_limiter=self._transport.rate_limiter,
+            replace(self.config, api_key=None),
+            rate_limiter=self._transport.rate_limiter,
+            http_transport=http_transport,
         )
         self.museum_art = MuseumArtGalleryService(
             transport=self._transport,
