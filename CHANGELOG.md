@@ -9,6 +9,10 @@
 
 ### Added
 
+- `DataGoKrClient(http_transport=...)`(`AsyncHttpxTransport`에도 같은 인자): 모든 HTTP 호출(서비스키
+  Open API·공개 파일 다운로드, redirect 후속 요청 포함)이 지나갈 httpx `AsyncBaseTransport`를 주입한다 —
+  호출 로그 래퍼 같은 관측 계층용. timeout·redirect 설정은 라이브러리 것을 그대로 쓰고, 주입 transport는
+  **빌려 쓴다**(`aclose()`가 닫지 않는다, 수명은 호출자 몫). 생략하면 종전과 같다.
 - `DataGoKrClient.recreation_forest`(전국휴양림표준데이터 15013111, `PublicRecreationForest`,
   `RecreationForestService`, `RECREATION_FOREST_FILE`). Open API(`tn_pubr_public_rcrfrst_api`)는
   운영 키 두 개가 모두 403이라 포털 공개 파일(`iter_file_pages()/iter_file_all()`, 서비스키 없음)을
