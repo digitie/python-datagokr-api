@@ -14,6 +14,7 @@ from datagokr._schema_drift import (
 )
 from datagokr.config import DEFAULT_MAX_PAGE_SIZE
 from datagokr.exceptions import ApiErrorResponse, ResponseParseError
+from datagokr.exceptions import ValidationError as DataGoKrValidationError
 from datagokr.models import (
     PublicCityPark,
     PublicCulturalFestival,
@@ -97,9 +98,11 @@ class StandardOpenApiService(Generic[T]):
         **filters: Any,
     ) -> StandardPage[T]:
         if page_no <= 0:
-            raise ValueError("page_no must be greater than 0")
+            raise DataGoKrValidationError("page_no must be greater than 0")
         if num_of_rows <= 0 or num_of_rows > DEFAULT_MAX_PAGE_SIZE:
-            raise ValueError(f"num_of_rows must be between 1 and {DEFAULT_MAX_PAGE_SIZE}")
+            raise DataGoKrValidationError(
+                f"num_of_rows must be between 1 and {DEFAULT_MAX_PAGE_SIZE}"
+            )
 
         params = _request_params(
             page_no=page_no,
@@ -443,17 +446,22 @@ def _normalize_keys(raw: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _body_items(body: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    items = pagination.first(body, "items", "item", "data", "row")
+    wrapper_keys = ("items", "item", "data", "row")
+    items = pagination.first(body, *wrapper_keys)
     if isinstance(items, Mapping):
-        nested = pagination.first(items, "item", "items", "data", "row")
-        if nested is not None:
+        if not items:
+            return []
+        if any(key in items for key in wrapper_keys):
+            nested = pagination.first(items, *wrapper_keys)
+            if nested is None:
+                return []
             items = nested
         else:
             return [items]
     if isinstance(items, Mapping):
-        return [items]
+        return [items] if items else []
     if isinstance(items, list | tuple):
-        return [item for item in items if isinstance(item, Mapping)]
+        return [item for item in items if isinstance(item, Mapping) and item]
     return []
 
 

@@ -42,7 +42,7 @@ async def test_live_kwater_sluice_endpoint_returns_items() -> None:
 
     async with DataGoKrClient(api_key=api_key) as client:
         try:
-            page = await client.kwater_sluice.hour_list(
+            hour_page = await client.kwater_sluice.hour_list(
                 damcode="2022510",
                 stdt="2018-10-01",
                 eddt="2018-10-01",
@@ -51,5 +51,16 @@ async def test_live_kwater_sluice_endpoint_returns_items() -> None:
         except TransportError as exc:
             _skip_if_unapproved(exc)
 
-    assert page.items
-    assert page.items[0].damcode == "2022510"
+        assert hour_page.items
+        assert hour_page.items[0].damcode == "2022510"
+
+        for method_name in ("ten_minute_list", "day_list"):
+            method = getattr(client.kwater_sluice, method_name)
+            page = await method(
+                damcode="2022510",
+                stdt="2018-10-01",
+                eddt="2018-10-01",
+                num_of_rows=2,
+            )
+            assert page.items
+            assert page.items[0].damcode == "2022510"

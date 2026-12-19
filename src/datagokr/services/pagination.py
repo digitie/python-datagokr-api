@@ -20,18 +20,47 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from typing import Any, Protocol, TypeVar
 from xml.etree import ElementTree
 
+from datagokr.exceptions import ResponseParseError, ValidationError
+
+
+def _decode_text(content: bytes) -> str:
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return content.decode("cp949")
+        except UnicodeDecodeError:
+            raise ResponseParseError("failed to decode response body as UTF-8 or CP949") from None
+
 
 def parse_response(content: bytes) -> Mapping[str, Any]:
     """Decode a raw data.go.kr response body (JSON or XML) into a mapping."""
-    stripped = content.lstrip()
+    without_bom = content[3:] if content.startswith(b"\xef\xbb\xbf") else content
+    stripped = without_bom.lstrip()
+    if not stripped:
+        raise ResponseParseError("empty response body")
     if stripped.startswith((b"{", b"[")):
-        loaded = json.loads(content.decode("utf-8-sig"))
+        text = _decode_text(content)
+        try:
+            loaded = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ResponseParseError(f"invalid JSON response: {exc.msg}") from None
         return loaded if isinstance(loaded, Mapping) else {"response": {"body": {"items": loaded}}}
     return xml_to_mapping(content)
 
 
 def xml_to_mapping(content: bytes) -> Mapping[str, Any]:
-    root = ElementTree.fromstring(content)
+    try:
+        root = ElementTree.fromstring(content)
+    except ElementTree.ParseError:
+        # Try decoding CP949/UTF-8 text in case an XML declaration/encoding failed raw bytes parsing
+        text = _decode_text(content)
+        try:
+            root = ElementTree.fromstring(text)
+        except ElementTree.ParseError as exc:
+            raise ResponseParseError(f"invalid XML response: {exc}") from None
+    if root.tag.lower() == "html":
+        raise ResponseParseError("unexpected HTML response body")
     return {root.tag: element_to_value(root)}
 
 
@@ -117,6 +146,8 @@ async def iter_pages(
     upstream response omitted ``totalCount``), or a short page is returned
     *and* the declared total confirms that it is the last one.
     """
+    if max_pages is not None and max_pages <= 0:
+        raise ValidationError("max_pages must be greater than 0")
     page_no = 1
     seen = 0
     while True:

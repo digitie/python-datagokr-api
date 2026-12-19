@@ -26,6 +26,8 @@ from pydantic import ValidationError as PydanticValidationError
 from datagokr.exceptions import (
     ApiErrorResponse,
     ConfigError,
+    ResponseParseError,
+    SchemaDriftError,
     TransportError,
     UnknownDatasetError,
 )
@@ -42,11 +44,26 @@ SENSITIVE_KEYS = frozenset(
         "service-key",
         "access_token",
         "refresh_token",
+        "rustfs_access_key_id",
+        "rustfs_secret_access_key",
+        "aws_access_key_id",
+        "aws_secret_access_key",
+        "access_key_id",
+        "secret_access_key",
     }
 )
 
+_SENSITIVE_KEY_ALT = "|".join(
+    re.escape(key) for key in sorted(SENSITIVE_KEYS, key=len, reverse=True)
+)
 _SENSITIVE_VALUE_PATTERN = re.compile(
-    r"(?i)\b(" + "|".join(re.escape(key) for key in SENSITIVE_KEYS) + r")=[^&\s\"']+"
+    rf"(?i)\b({_SENSITIVE_KEY_ALT})=[^&\s\"'<>]+"
+)
+_SENSITIVE_KV_PATTERN = re.compile(
+    rf"(?i)(['\"]?\b(?:{_SENSITIVE_KEY_ALT})\b['\"]?\s*[:=]\s*['\"])([^'\"]+)(['\"])"
+)
+_SENSITIVE_AUTH_HEADER_PATTERN = re.compile(
+    r"(?i)(\bauthorization\s*:\s*(?:bearer|basic|token)\s+)([^\s\"',;]+)"
 )
 
 DEFAULT_ASSERTION: Mapping[str, Any] = {
@@ -106,7 +123,10 @@ def redact_sensitive(obj: Any) -> Any:
     if isinstance(obj, list | tuple):
         return [redact_sensitive(value) for value in obj]
     if isinstance(obj, str):
-        return _SENSITIVE_VALUE_PATTERN.sub(r"\1=<REDACTED>", obj)
+        masked = _SENSITIVE_KV_PATTERN.sub(r"\1<REDACTED>\3", obj)
+        masked = _SENSITIVE_VALUE_PATTERN.sub(r"\1=<REDACTED>", masked)
+        masked = _SENSITIVE_AUTH_HEADER_PATTERN.sub(r"\1<REDACTED>", masked)
+        return masked
     return obj
 
 
@@ -146,6 +166,19 @@ def debug_error(exc: BaseException) -> dict[str, Any]:
         payload.update({"failure_kind": "unknown_dataset", "retryable": False})
     elif isinstance(exc, ConfigError | DataGoKrValidationError):
         payload.update({"failure_kind": "invalid_request", "retryable": False})
+    elif isinstance(exc, SchemaDriftError):
+        payload.update(
+            {
+                "failure_kind": "schema_drift",
+                "retryable": False,
+                "endpoint": exc.endpoint,
+                "missing": {k: list(v) for k, v in exc.missing.items()},
+                "unknown_keys": list(exc.unknown_keys),
+                "verified": exc.verified,
+            }
+        )
+    elif isinstance(exc, ResponseParseError):
+        payload.update({"failure_kind": "parse", "retryable": False})
     elif isinstance(exc, PydanticValidationError):
         payload.update(
             {
@@ -174,10 +207,16 @@ def save_fixture(
 ) -> Path:
     """디버그 실행 결과를 pytest replay용 fixture JSON 파일로 저장합니다."""
 
+    safe_function_dir = _sanitize_function_dir(function_name)
     safe_case_name = slugify_case_name(case_name)
-    fixture_dir = Path(base_dir) / function_name
+    resolved_base = Path(base_dir).resolve()
+    fixture_dir = (resolved_base / safe_function_dir).resolve()
+    if not fixture_dir.is_relative_to(resolved_base):
+        raise DataGoKrValidationError(f"invalid fixture function_name: {function_name!r}")
     fixture_dir.mkdir(parents=True, exist_ok=True)
-    fixture_path = fixture_dir / f"{safe_case_name}.json"
+    fixture_path = (fixture_dir / f"{safe_case_name}.json").resolve()
+    if not fixture_path.is_relative_to(resolved_base):
+        raise DataGoKrValidationError(f"invalid fixture case_name: {case_name!r}")
     if fixture_path.exists() and not overwrite:
         raise FileExistsError(f"Fixture already exists: {fixture_path}")
 
@@ -188,8 +227,8 @@ def save_fixture(
         "input": redact_sensitive(jsonable(input_data)),
         "request": redact_sensitive(jsonable(request_data)),
         "response": redact_sensitive(jsonable(response_data)),
-        "parsed": jsonable(parsed_result),
-        "processed": jsonable(processed_result),
+        "parsed": redact_sensitive(jsonable(parsed_result)),
+        "processed": redact_sensitive(jsonable(processed_result)),
         "assertion": dict(assertion or DEFAULT_ASSERTION),
         "meta": {
             "created_at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),
@@ -201,6 +240,18 @@ def save_fixture(
         json.dump(fixture, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
     return fixture_path
+
+
+def _sanitize_function_dir(value: str) -> str:
+    """function_name을 경로 순회 및 Windows 금지 문자 없이 디렉토리명으로 정규화합니다."""
+
+    cleaned = value.strip()
+    if not cleaned or ".." in cleaned or "/" in cleaned or "\\" in cleaned:
+        raise DataGoKrValidationError(f"invalid fixture function_name: {value!r}")
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", cleaned).strip("._")
+    if not safe or safe in {".", ".."}:
+        raise DataGoKrValidationError(f"invalid fixture function_name: {value!r}")
+    return safe
 
 
 def slugify_case_name(value: str) -> str:

@@ -20,6 +20,7 @@ classifiers = [
 dependencies = [
   "httpx>=0.27",
   "pydantic>=2.6",
+  "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
@@ -44,7 +45,7 @@ build-backend = "hatchling.build"
 packages = ["src/datagokr"]
 
 [tool.pytest.ini_options]
-addopts = "-ra --strict-markers"
+addopts = '-ra --strict-markers -m "not live"'
 testpaths = ["tests"]
 asyncio_mode = "auto"
 pythonpath = ["src"]

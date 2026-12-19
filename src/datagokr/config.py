@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from datagokr.exceptions import ConfigError
@@ -21,15 +22,20 @@ ALLOWED_BASE_URL_HOSTS = frozenset({"api.data.go.kr", "apis.data.go.kr"})
 class DataGoKrConfig:
     """Runtime configuration loaded from explicit args and environment variables."""
 
-    api_key: str | None
+    api_key: str | None = field(repr=False)
     base_url: str = DEFAULT_DATA_GO_KR_BASE_URL
     timeout: float = DEFAULT_TIMEOUT_SECONDS
     max_rps: float = 5.0
     rustfs_endpoint_url: str | None = None
-    rustfs_access_key_id: str | None = None
-    rustfs_secret_access_key: str | None = None
+    rustfs_access_key_id: str | None = field(default=None, repr=False)
+    rustfs_secret_access_key: str | None = field(default=None, repr=False)
     rustfs_bucket: str = "datagokr-uploads"
     rustfs_region_name: str = "us-east-1"
+
+    def __post_init__(self) -> None:
+        _validate_base_url(self.base_url)
+        _validate_positive_finite("timeout", self.timeout)
+        _validate_positive_finite("max_rps", self.max_rps)
 
     @classmethod
     def from_env(
@@ -109,14 +115,26 @@ def _validate_base_url(base_url: str) -> None:
         )
 
 
+def _validate_positive_finite(name: str, value: float) -> None:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not math.isfinite(value)
+        or value <= 0
+    ):
+        raise ConfigError(f"{name} must be a positive finite number")
+
+
 def _resolve_timeout(value: float | str | None) -> float:
     if value is None or value == "":
         return DEFAULT_TIMEOUT_SECONDS
+    if isinstance(value, bool):
+        raise ConfigError("DATAGOKR_TIMEOUT must be a positive number")
     try:
         timeout = float(value)
     except (TypeError, ValueError) as exc:
         raise ConfigError("DATAGOKR_TIMEOUT must be a positive number") from exc
-    if timeout <= 0:
-        raise ConfigError("DATAGOKR_TIMEOUT must be greater than 0")
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ConfigError("DATAGOKR_TIMEOUT must be a positive finite number")
     return timeout
 

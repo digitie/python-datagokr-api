@@ -248,9 +248,13 @@ class DataGoKrClient:
         await self.aclose()
 
     async def aclose(self) -> None:
-        await self._transport.aclose()
-        await self._public_transport.aclose()
-        self.closed = True
+        try:
+            await self._transport.aclose()
+        finally:
+            try:
+                await self._public_transport.aclose()
+            finally:
+                self.closed = True
 
 
 def _resolve_attr_path(root: object, dotted_path: str) -> Any:

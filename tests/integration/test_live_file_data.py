@@ -4,16 +4,25 @@ import os
 
 import pytest
 
-from datagokr import DataGoKrClient
+from datagokr import FILE_DATASETS, DataGoKrClient
+from datagokr.exceptions import TransportError
 
 
 @pytest.mark.live
-async def test_live_odcloud_file_data_returns_rows() -> None:
+@pytest.mark.parametrize("slug", sorted(FILE_DATASETS))
+async def test_live_odcloud_file_data_returns_rows(slug: str) -> None:
     key = os.getenv("DATA_GO_KR_SERVICE_KEY")
     if not key:
         pytest.skip("DATA_GO_KR_SERVICE_KEY is required")
     async with DataGoKrClient(api_key=key) as client:
-        page = await client.file_data.ansan_world_restaurants(per_page=2)
+        try:
+            page = await client.file_data.list(slug, per_page=2)
+        except TransportError as exc:
+            if exc.status_code in (401, 403) or "403" in str(exc) or "Forbidden" in str(exc):
+                pytest.skip("DATA_GO_KR_SERVICE_KEY is not approved for this odcloud dataset")
+            if exc.status_code == 404:
+                pytest.skip(f"odcloud dataset {slug} returned HTTP 404 (rotated or discontinued)")
+            raise
     assert page.items
     assert page.items[0].raw
     assert page.total_count >= len(page.items)

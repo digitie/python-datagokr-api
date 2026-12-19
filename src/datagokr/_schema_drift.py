@@ -57,7 +57,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel
 
 from datagokr.exceptions import SchemaDriftError
 
@@ -143,7 +143,15 @@ def expected_fields(
     for name, info in model_type.model_fields.items():
         if name in _IGNORED_KEYS:
             continue
-        aliases = [info.alias] if info.alias else []
+        aliases: list[str] = []
+        if info.alias:
+            aliases.append(info.alias)
+        if isinstance(info.validation_alias, AliasChoices):
+            for choice in info.validation_alias.choices:
+                if isinstance(choice, str) and choice not in aliases:
+                    aliases.append(choice)
+        elif isinstance(info.validation_alias, str) and info.validation_alias not in aliases:
+            aliases.append(info.validation_alias)
         if name not in aliases:
             aliases.append(name)
         known.update(aliases)
