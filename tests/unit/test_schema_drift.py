@@ -293,7 +293,7 @@ async def test_tago_reference_list_detects_renamed_key() -> None:
     with pytest.raises(SchemaDriftError) as caught:
         await service.city_list()
 
-    assert caught.value.missing == {"city_code": ("cityCode", "city_code")}
+    assert caught.value.missing == {"city_code": ("cityCode", "citycode", "city_code")}
     assert caught.value.unknown_keys == ("cityCd",)
 
 

@@ -9,7 +9,12 @@ from typing import Any
 from pydantic import TypeAdapter
 
 from datagokr.config import DEFAULT_MAX_PAGE_SIZE
-from datagokr.exceptions import ApiErrorResponse, UnknownDatasetError, ValidationError
+from datagokr.exceptions import (
+    ApiErrorResponse,
+    ResponseParseError,
+    UnknownDatasetError,
+    ValidationError,
+)
 from datagokr.models import PublicFileDataRecord, StandardPage
 from datagokr.transport import AsyncTransport
 
@@ -148,12 +153,15 @@ class FileDataService:
             self._adapter.validate_python({**raw, "raw": dict(raw)})
             for raw in raw_items
         ]
-        return StandardPage[PublicFileDataRecord](
-            total_count=_int_value(payload.get("totalCount"), len(items)),
+        raw_total_count = payload.get("totalCount")
+        page = StandardPage[PublicFileDataRecord](
+            total_count=_int_value(raw_total_count, len(items)),
             page_no=_int_value(payload.get("page"), page_no),
             num_of_rows=_int_value(payload.get("perPage"), per_page),
             items=items,
         )
+        setattr(page, "total_count_known", raw_total_count not in (None, ""))  # noqa: B010
+        return page
 
     async def iter_pages(
         self,
@@ -163,6 +171,8 @@ class FileDataService:
         max_pages: int | None = None,
         **filters: Any,
     ) -> AsyncIterator[StandardPage[PublicFileDataRecord]]:
+        if max_pages is not None and max_pages <= 0:
+            raise ValidationError("max_pages must be greater than 0")
         page_no = 1
         while True:
             page = await self.list(dataset, page_no=page_no, per_page=per_page, **filters)
@@ -171,9 +181,10 @@ class FileDataService:
                 return
             if max_pages is not None and page_no >= max_pages:
                 return
-            if page.total_pages and page_no >= page.total_pages:
+            total_count_known = getattr(page, "total_count_known", True)
+            if total_count_known and page.total_pages and page_no >= page.total_pages:
                 return
-            reached_known_end = page.total_count <= page_no * page.num_of_rows
+            reached_known_end = total_count_known and page.total_count <= page_no * page.num_of_rows
             if len(page.items) < page.num_of_rows and reached_known_end:
                 return
             page_no += 1
@@ -225,7 +236,21 @@ def _request_params(
 
 
 def _parse_response(content: bytes) -> Mapping[str, Any]:
-    loaded = json.loads(content.decode("utf-8-sig"))
+    if not content.strip():
+        raise ResponseParseError("empty file data response body")
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            text = content.decode("cp949")
+        except UnicodeDecodeError:
+            raise ResponseParseError(
+                "failed to decode file data response as UTF-8 or CP949"
+            ) from None
+    try:
+        loaded = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ResponseParseError(f"invalid JSON in file data response: {exc.msg}") from None
     if isinstance(loaded, Mapping):
         return loaded
     raise ApiErrorResponse(code="PARSE_ERROR", message="file data response root was not an object")

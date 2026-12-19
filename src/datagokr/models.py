@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 _INT_TEXT_RE = re.compile(r"[0-9]+")
 
@@ -23,7 +23,7 @@ class DataGoKrModel(BaseModel):
     @field_validator("*", mode="before")
     @classmethod
     def _blank_string_to_none(cls, value: Any) -> Any:
-        if value == "":
+        if isinstance(value, str) and not value.strip():
             return None
         return value
 
@@ -155,12 +155,7 @@ class PublicParkingLot(StandardItem):
         # 요금/수치 필드는 live 데이터에 자유 표기가 존재한다 (예: addUnitCharge='200+400' — #8).
         # 산술 평가(200+400=600)는 구간별 요금 병기를 왜곡하므로 비숫자는 None으로 두고,
         # 원본 표기는 StandardItem.raw에 보존된다.
-        if isinstance(value, str):
-            text = value.strip()
-            if _INT_TEXT_RE.fullmatch(text):
-                return int(text)
-            return None
-        return value
+        return _lenient_int_value(value)
 
 
 class PublicTouristAttraction(StandardItem):
@@ -538,10 +533,23 @@ class TagoBusTerminal(StandardItem):
 
 
 class TagoBusCity(StandardItem):
-    """TAGO 고속·시외버스 도시 코드 항목."""
+    """TAGO 고속·시외버스 도시 코드 항목.
 
-    city_code: str | None = Field(default=None, alias="cityCode")
-    city_name: str | None = Field(default=None, alias="cityName")
+    원천 ``GetCtyCodeList`` 응답은 시기에 따라 ``cityCode``/``cityName`` 또는 소문자
+    ``citycode``/``cityname`` 키를 반환하므로 둘 다 허용한다.
+    """
+
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+    city_code: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("cityCode", "citycode", "city_code"),
+        serialization_alias="cityCode",
+    )
+    city_name: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("cityName", "cityname", "city_name"),
+        serialization_alias="cityName",
+    )
 
 
 class TagoBusClass(StandardItem):

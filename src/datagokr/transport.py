@@ -11,6 +11,30 @@ from datagokr._ratelimit import AsyncTokenBucket
 from datagokr.config import DataGoKrConfig
 from datagokr.exceptions import TransportError
 
+_SENSITIVE_QUERY_KEYS = frozenset(
+    {
+        "servicekey",
+        "service_key",
+        "service-key",
+        "apikey",
+        "api_key",
+        "access_token",
+        "refresh_token",
+    }
+)
+
+
+def _sanitize_url(url: httpx.URL) -> httpx.URL:
+    safe_url = url
+    for key in {param_key for param_key, _ in url.params.multi_items()}:
+        if key.lower() in _SENSITIVE_QUERY_KEYS:
+            safe_url = safe_url.copy_remove_param(key)
+    return safe_url
+
+
+def _is_retryable_status(status_code: int) -> bool:
+    return status_code == 429 or status_code >= 500
+
 
 class AsyncTransport(Protocol):
     async def get(self, path: str, params: dict[str, Any] | None = None) -> bytes: ...
@@ -68,23 +92,33 @@ class AsyncHttpxTransport:
                 response = await send_after_token(self._client, request, self.rate_limiter)
                 response.raise_for_status()
             except httpx.HTTPStatusError as exc:
-                safe_url = exc.request.url.copy_remove_param("serviceKey")
+                status_code = exc.response.status_code
+                if _is_retryable_status(status_code) and attempt < 2:
+                    await asyncio.sleep(0.5 * (attempt + 1) * random.uniform(0.5, 1.5))
+                    continue
+                safe_url = _sanitize_url(exc.request.url)
                 raise TransportError(
-                    f"HTTP {exc.response.status_code} error for url '{safe_url}'",
-                    status_code=exc.response.status_code,
+                    f"HTTP {status_code} error for url '{safe_url}'",
+                    status_code=status_code,
                 ) from None
             except httpx.TransportError:
                 if attempt == 2:
                     raise TransportError("HTTP transport failed after 3 attempts") from None
                 await asyncio.sleep(0.5 * (attempt + 1) * random.uniform(0.5, 1.5))
+            except (httpx.RequestError, httpx.InvalidURL) as exc:
+                raise TransportError(f"HTTP request failed: {exc.__class__.__name__}") from None
             else:
                 return response.content
         raise AssertionError("unreachable")
 
     async def aclose(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-        self._closed = True
+        client = self._client
+        self._client = None
+        try:
+            if client is not None:
+                await client.aclose()
+        finally:
+            self._closed = True
 
 
 def _absolute_url(path: str, base_url: str) -> str:

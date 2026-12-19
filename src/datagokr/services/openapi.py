@@ -16,7 +16,7 @@ from datagokr._schema_drift import (
     validate_mode,
 )
 from datagokr.config import DEFAULT_MAX_PAGE_SIZE
-from datagokr.exceptions import ApiErrorResponse, ResponseParseError
+from datagokr.exceptions import ApiErrorResponse, ResponseParseError, ValidationError
 from datagokr.models import (
     AgriWeatherObservationStation,
     KwaterSluiceRecord,
@@ -33,6 +33,8 @@ from datagokr.models import (
 )
 from datagokr.services import pagination
 from datagokr.transport import AsyncTransport
+
+_DATETIME_TYPE = datetime
 
 AGRI_WEATHER_STATION_ENDPOINT = "https://apis.data.go.kr/1390802/AgriWeather/getObsrSpotList"
 KWATER_SLUICE_HOUR_ENDPOINT = (
@@ -113,12 +115,12 @@ class DataGoKrOpenApiService(Generic[T]):
         **filters: Any,
     ) -> OpenApiPage[T]:
         if page_no <= 0:
-            raise ValueError("page_no must be greater than 0")
+            raise ValidationError("page_no must be greater than 0")
         resolved_num_of_rows = (
             self._default_num_of_rows if num_of_rows is None else num_of_rows
         )
         if resolved_num_of_rows <= 0 or resolved_num_of_rows > DEFAULT_MAX_PAGE_SIZE:
-            raise ValueError(f"num_of_rows must be between 1 and {DEFAULT_MAX_PAGE_SIZE}")
+            raise ValidationError(f"num_of_rows must be between 1 and {DEFAULT_MAX_PAGE_SIZE}")
 
         params: dict[str, Any] = {
             self._page_no_param: page_no,
@@ -370,15 +372,19 @@ def _response_header(payload: Mapping[str, Any]) -> Mapping[str, Any]:
 def _body_items(body: Mapping[str, Any], *, item_keys: tuple[str, ...]) -> list[Mapping[str, Any]]:
     items = pagination.first(body, *item_keys)
     if isinstance(items, Mapping):
-        nested = pagination.first(items, *item_keys)
-        if nested is not None:
+        if not items:
+            return []
+        if any(key in items for key in item_keys):
+            nested = pagination.first(items, *item_keys)
+            if nested is None:
+                return []
             items = nested
         else:
             return [items]
     if isinstance(items, Mapping):
-        return [items]
+        return [items] if items else []
     if isinstance(items, list | tuple):
-        return [item for item in items if isinstance(item, Mapping)]
+        return [item for item in items if isinstance(item, Mapping) and item]
     return []
 
 
@@ -509,7 +515,7 @@ class _TagoBusService:
         num_of_rows: int = 10,
     ) -> OpenApiPage[TagoBusTerminal]:
         if city_code is not None and not self._supports_terminal_city_code:
-            raise ValueError("city_code is supported only by intercity bus terminals")
+            raise ValidationError("city_code is supported only by intercity bus terminals")
         return await self.terminals.list(
             page_no=page_no,
             num_of_rows=num_of_rows,
@@ -526,7 +532,7 @@ class _TagoBusService:
         max_pages: int | None = None,
     ) -> AsyncIterator[TagoBusTerminal]:
         if city_code is not None and not self._supports_terminal_city_code:
-            raise ValueError("city_code is supported only by intercity bus terminals")
+            raise ValidationError("city_code is supported only by intercity bus terminals")
         return self.terminals.iter_all(
             terminalNm=terminal_name,
             cityCode=city_code if self._supports_terminal_city_code else None,
@@ -554,8 +560,10 @@ class _TagoBusService:
         page_no: int = 1,
         num_of_rows: int = 10,
     ) -> OpenApiPage[TagoBusTimetable]:
+        if not departure_terminal_id.strip() or not arrival_terminal_id.strip():
+            raise ValidationError("departure_terminal_id and arrival_terminal_id are required")
         if bus_grade_id is not None and not self._supports_bus_grade:
-            raise ValueError("bus_grade_id is supported only by express bus timetables")
+            raise ValidationError("bus_grade_id is supported only by express bus timetables")
         service_date, serialized_date = _tago_date(departure_date)
         self._validate_service_date(service_date)
         return await self.timetables.list(
@@ -617,19 +625,23 @@ class TagoIntercityBusService(_TagoBusService):
     def _validate_service_date(self, service_date: date) -> None:
         today = datetime.now(ZoneInfo("Asia/Seoul")).date()
         if service_date != today:
-            raise ValueError("intercity bus timetables are available only for today in Asia/Seoul")
+            raise ValidationError(
+                "intercity bus timetables are available only for today in Asia/Seoul"
+            )
 
 
 def _tago_date(value: date | str) -> tuple[date, str]:
+    if isinstance(value, _DATETIME_TYPE):
+        raise ValidationError("departure_date must be a date without a time")
     if isinstance(value, date):
         return value, f"{value.year:04d}{value.month:02d}{value.day:02d}"
     if re.fullmatch(r"[0-9]{8}", value):
         try:
             parsed = date.fromisoformat(f"{value[:4]}-{value[4:6]}-{value[6:]}")
         except ValueError as exc:
-            raise ValueError("departure_date must be a valid calendar date") from exc
+            raise ValidationError("departure_date must be a valid calendar date") from exc
         return parsed, value
-    raise ValueError("departure_date must be a date or YYYYMMDD string")
+    raise ValidationError("departure_date must be a date or YYYYMMDD string")
 
 
 async def _tago_reference_list(
@@ -683,7 +695,7 @@ class TagoTrainService:
         self, *, city_code: str, page_no: int = 1, num_of_rows: int = 10,
     ) -> OpenApiPage[TagoTrainStation]:
         if not city_code.strip():
-            raise ValueError("city_code is required")
+            raise ValidationError("city_code is required")
         return await self.stations.list(
             cityCode=city_code, page_no=page_no, num_of_rows=num_of_rows,
         )
@@ -692,7 +704,7 @@ class TagoTrainService:
         self, *, city_code: str, num_of_rows: int | None = None, max_pages: int | None = None,
     ) -> AsyncIterator[TagoTrainStation]:
         if not city_code.strip():
-            raise ValueError("city_code is required")
+            raise ValidationError("city_code is required")
         return self.stations.iter_all(
             cityCode=city_code, num_of_rows=num_of_rows, max_pages=max_pages,
         )
@@ -703,9 +715,9 @@ class TagoTrainService:
         page_no: int = 1, num_of_rows: int = 10,
     ) -> OpenApiPage[TagoTrainTimetable]:
         if not departure_station_id.strip() or not arrival_station_id.strip():
-            raise ValueError("departure_station_id and arrival_station_id are required")
-        if isinstance(departure_date, datetime):
-            raise ValueError("departure_date must be a date without a time")
+            raise ValidationError("departure_station_id and arrival_station_id are required")
+        if isinstance(departure_date, _DATETIME_TYPE):
+            raise ValidationError("departure_date must be a date without a time")
         _, serialized_date = _tago_date(departure_date)
         return await self.timetables.list(
             depPlaceId=departure_station_id, arrPlaceId=arrival_station_id,

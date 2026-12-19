@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Final
 from urllib.parse import quote
 
+from datagokr.exceptions import UnknownDatasetError
 from datagokr.services.file_data import FILE_DATASETS
 from datagokr.services.openapi import (
     AGRI_WEATHER_STATION_ENDPOINT,
@@ -156,6 +157,8 @@ def _file_data(slug: str) -> ApiCatalogEntry:
         endpoint=entry.endpoint_url,
         service_attr="file_data",
         bound_args=(("dataset", slug),),
+        page_no_wire_param="page",
+        num_rows_wire_param="perPage",
         num_rows_kwarg="per_page",
         default_num_of_rows=min(entry.row_count or 100, 100),
         supports_response_type=False,
@@ -188,6 +191,7 @@ def _kwater(
             ParamSpec("stdt", required=True, help="조회 시작일(예: 2018-10-01)입니다."),
             ParamSpec("eddt", required=True, help="조회 종료일(예: 2018-10-01)입니다."),
         ),
+        supports_response_type=False,
         service_key_url=_search_url("한국수자원공사 댐 방류 및 수문 운영 정보"),
     )
 
@@ -359,7 +363,9 @@ def get_api_catalog_entry(key: str) -> ApiCatalogEntry:
         return CATALOG_BY_KEY[key]
     except KeyError as exc:
         known = ", ".join(sorted(CATALOG_BY_KEY))
-        raise KeyError(f"unknown datagokr API catalog key: {key!r}; known keys: {known}") from exc
+        raise UnknownDatasetError(
+            f"unknown datagokr API catalog key: {key!r}; known keys: {known}"
+        ) from exc
 
 
 __all__ = [

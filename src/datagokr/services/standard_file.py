@@ -34,7 +34,7 @@ from datagokr._schema_drift import (
     expected_fields,
     validate_mode,
 )
-from datagokr.exceptions import ApiErrorResponse
+from datagokr.exceptions import ApiErrorResponse, ValidationError
 from datagokr.models import StandardItem, StandardPage
 from datagokr.transport import AsyncTransport
 
@@ -200,7 +200,7 @@ class StandardFileSource(Generic[T]):
         """
         spec = self.spec
         if not 1 <= num_of_rows <= MAX_FILE_PAGE_SIZE or (max_pages is not None and max_pages <= 0):
-            raise ValueError("invalid public standard file page bounds")
+            raise ValidationError("invalid public standard file page bounds")
         header_params = {"pk": spec.dataset_id, "ext": "JSON"}
         initial = _header(await self._transport.get(HEADER_URL, params=header_params), spec)
         total, table, columns = initial
