@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+import gzip
 import json
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from threading import Event
 from typing import Any
 
 import httpx
@@ -8,7 +13,7 @@ import pytest
 
 from datagokr import DataGoKrClient, ResponseParseError
 from datagokr.exceptions import ApiErrorResponse
-from datagokr.services import FILE_DATASETS, FileDataService, get_file_dataset
+from datagokr.services import FILE_DATASETS, FileDataService, file_data, get_file_dataset
 
 
 class FakeTransport:
@@ -201,3 +206,102 @@ async def test_odcloud_catalog_calls(name: str, dataset_id: str, column: str) ->
         page = await getattr(client.file_data, name)(page_no=2, per_page=1)
     assert page.total_pages == 5
     assert page.items[0].raw == row
+
+
+@pytest.mark.parametrize("metadata", [True, False])
+async def test_limit_without_length(metadata: bool) -> None:
+    class Stream(httpx.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield gzip.compress(b"x" * (1024 * 1024 + 1))
+            pytest.fail("read beyond limit")
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    stream = Stream()
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if not metadata and "selectFileDataDownload" in request.url.path:
+            return httpx.Response(200, json=_metadata())
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=stream)
+
+    async with DataGoKrClient(http_transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(ResponseParseError, match="byte limit"):
+            await anext(client.file_data.iter_file_all("datagokr_river_museums"))
+    assert stream.closed
+
+
+@pytest.fixture
+def generated(monkeypatch: pytest.MonkeyPatch) -> FileDataService:
+    slug = "datagokr_river_museums"
+    monkeypatch.setitem(FILE_DATASETS, slug, replace(FILE_DATASETS[slug], row_count=4096))
+    body = "문화관명,구간명,주소,전화번호,운영시간,주요시설\n" + "1,2,3,4,5,6\n" * 4096
+    public = FakeTransport(json.dumps(_metadata()).encode(), body.encode())
+    return FileDataService(transport=FakeTransport(), public_transport=public)
+
+
+async def test_validation_cancel(
+    generated: FileDataService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    stopped = Event()
+
+    class Signal(Event):
+        def is_set(self) -> bool:
+            loop.call_soon_threadsafe(started.set)
+            if self.wait(2):
+                stopped.set()
+                return True
+            return False
+
+    monkeypatch.setattr(file_data, "Event", Signal)
+
+    async def first() -> None:
+        await anext(generated.iter_file_all("datagokr_river_museums"))
+
+    task = asyncio.create_task(first())
+    await asyncio.wait_for(started.wait(), 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert stopped.is_set()
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+async def test_consumption_checkpoint(generated: FileDataService, cancel: bool) -> None:
+    heartbeat = asyncio.Event()
+    count = 0
+
+    async def consume() -> None:
+        nonlocal count
+        async for _ in generated.iter_file_all("datagokr_river_museums"):
+            count += 1
+            if count == 1:
+                loop = asyncio.get_running_loop()
+                loop.call_soon(heartbeat.set)
+                if cancel:
+                    loop.call_soon(task.cancel)
+            if count == 129:
+                assert heartbeat.is_set()
+
+    task = asyncio.create_task(consume())
+    if cancel:
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert 0 < count < 4096
+    else:
+        await task
+        assert count == 4096
+
+
+async def test_early_close(generated: FileDataService, monkeypatch: pytest.MonkeyPatch) -> None:
+    temp = file_data.TemporaryFile()
+    monkeypatch.setattr(file_data, "TemporaryFile", lambda: temp)
+    rows = generated.iter_file_all("datagokr_river_museums")
+    await anext(rows)
+    assert not temp.closed
+    await rows.aclose()
+    assert temp.closed

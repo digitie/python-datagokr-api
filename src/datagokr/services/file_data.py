@@ -7,7 +7,9 @@ import json
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from tempfile import TemporaryFile
+from threading import Event
+from typing import Any, BinaryIO
 
 from pydantic import TypeAdapter
 
@@ -19,9 +21,20 @@ from datagokr.exceptions import (
     ValidationError,
 )
 from datagokr.models import PublicFileDataRecord, StandardPage
-from datagokr.transport import AsyncTransport
+from datagokr.transport import AsyncTransport, download_into
 
 ODCLOUD_BASE_URL = "https://api.odcloud.kr/api"
+
+
+_METADATA_LIMIT = 256 * 1024
+_CSV_LIMITS = {
+    "datagokr_parking_facilities": 48 << 20,
+    "datagokr_river_museums": 1 << 20,
+    "datagokr_eutteum_villages": 1 << 20,
+    "datagokr_rural_villages": 4 << 20,
+    "datagokr_visiting_breweries": 1 << 20,
+}
+_BATCH = 128
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,8 +265,12 @@ class FileDataService:
         if self._public_transport is None:
             raise RuntimeError("public file transport is required; use DataGoKrClient")
 
-        response = await self._public_transport.get(
+        response = io.BytesIO()
+        await download_into(
+            self._public_transport,
             "https://www.data.go.kr/tcs/dss/selectFileDataDownload.do",
+            sink=response,
+            limit=_METADATA_LIMIT,
             params={
                 "publicDataPk": entry.public_data_pk,
                 "publicDataDetailPk": entry.public_data_detail_pk,
@@ -262,7 +279,7 @@ class FileDataService:
                 "publicDataTyCode": "PR0051",
             },
         )
-        metadata = _parse_response(response)
+        metadata = _parse_response(response.getvalue())
         info = metadata.get("dataSetFileDetailInfo")
         file_id = metadata.get("atchFileId")
         if (
@@ -277,17 +294,30 @@ class FileDataService:
         ):
             raise ResponseParseError(f"{dataset}: invalid portal download metadata")
 
-        content = await self._public_transport.get(
-            "https://www.data.go.kr/cmm/cmm/fileDownload.do",
-            params={"atchFileId": file_id, "fileDetailSn": "1", "dataNm": info["dataNm"]},
-        )
-        encoding = await asyncio.to_thread(_validate_csv, content, entry)
-        # 주차장 22만 행을 모델 목록으로 한꺼번에 만들지 않는다.
-        with io.TextIOWrapper(io.BytesIO(content), encoding=encoding, newline="") as source:
-            reader = csv.reader(source, strict=True)
-            headers = [key.strip() for key in next(reader)]
-            for row in reader:
-                yield PublicFileDataRecord(raw=dict(zip(headers, row, strict=True)))
+        with TemporaryFile() as content:
+            await download_into(
+                self._public_transport,
+                "https://www.data.go.kr/cmm/cmm/fileDownload.do",
+                params={"atchFileId": file_id, "fileDetailSn": "1", "dataNm": info["dataNm"]},
+                sink=content,
+                limit=_CSV_LIMITS[dataset],
+            )
+            stop = Event()
+            worker = asyncio.create_task(asyncio.to_thread(_validate_csv, content, entry, stop))
+            try:
+                encoding = await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                stop.set()
+                await asyncio.gather(worker, return_exceptions=True)
+                raise
+            content.seek(0)
+            with io.TextIOWrapper(content, encoding=encoding, newline="") as source:
+                reader = csv.reader(source, strict=True)
+                headers = [key.strip() for key in next(reader)]
+                for count, row in enumerate(reader, 1):
+                    yield PublicFileDataRecord(raw=dict(zip(headers, row, strict=True)))
+                    if count % _BATCH == 0:
+                        await asyncio.sleep(0)
 
     def datasets(self) -> tuple[FileDataCatalogEntry, ...]:
         return tuple(FILE_DATASETS.values())
@@ -398,11 +428,13 @@ class FileDataService:
         return await self.list("datagokr_visiting_breweries", **kwargs)
 
 
-def _validate_csv(content: bytes, entry: FileDataCatalogEntry) -> str:
+def _validate_csv(content: BinaryIO, entry: FileDataCatalogEntry, stop: Event) -> str:
     """첫 행을 넘기기 전에 고정 판의 열과 전체 행 수를 확인한다."""
     for encoding in ("utf-8-sig", "cp949"):
         try:
-            with io.TextIOWrapper(io.BytesIO(content), encoding=encoding, newline="") as source:
+            content.seek(0)
+            source = io.TextIOWrapper(content, encoding=encoding, newline="")
+            try:
                 reader = csv.reader(source, strict=True)
                 headers = [key.strip() for key in next(reader, [])]
                 if (
@@ -413,12 +445,16 @@ def _validate_csv(content: bytes, entry: FileDataCatalogEntry) -> str:
                     raise ResponseParseError(f"{entry.slug}: invalid CSV headers")
                 count = 0
                 for row in reader:
+                    if count % _BATCH == 0 and stop.is_set():
+                        raise asyncio.CancelledError
                     if len(row) != len(headers):
                         raise ResponseParseError(f"{entry.slug}: invalid CSV row width")
                     count += 1
                 if not count or count != entry.row_count:
                     raise ResponseParseError(f"{entry.slug}: unexpected CSV row count {count}")
                 return encoding
+            finally:
+                source.detach()
         except UnicodeDecodeError:
             continue
         except csv.Error:
