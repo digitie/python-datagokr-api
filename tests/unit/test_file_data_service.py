@@ -163,3 +163,41 @@ async def test_wrong_file_version_stops_before_download() -> None:
         await anext(service.iter_file_all("datagokr_river_museums"))
     with pytest.raises(ValueError):
         await anext(service.iter_file_all("datagokr_seoul_bookstores"))
+
+
+@pytest.mark.parametrize(
+    ("name", "dataset_id", "column"),
+    [
+        ("parking_facilities", "15134478", "주차장 관리번호"),
+        ("river_museums", "15006197", "문화관명"),
+        ("eutteum_villages", "15117119", "마을명"),
+        ("rural_villages", "15132811", "체험마을명"),
+        ("visiting_breweries", "15048756", "상호명"),
+    ],
+)
+async def test_odcloud_catalog_calls(name: str, dataset_id: str, column: str) -> None:
+    entry = get_file_dataset(f"datagokr_{name}")
+    row = {column: "표본", "주소": ""}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "api.odcloud.kr"
+        assert request.url.path == f"/api/{dataset_id}/v1/{entry.public_data_detail_pk}"
+        assert dict(request.url.params) == {"page": "2", "perPage": "1", "serviceKey": "test"}
+        return httpx.Response(
+            200,
+            json={
+                "page": 2,
+                "perPage": 1,
+                "totalCount": 5,
+                "matchCount": 5,
+                "currentCount": 1,
+                "data": [row],
+            },
+        )
+
+    async with DataGoKrClient(
+        api_key="test", http_transport=httpx.MockTransport(respond)
+    ) as client:
+        page = await getattr(client.file_data, name)(page_no=2, per_page=1)
+    assert page.total_pages == 5
+    assert page.items[0].raw == row

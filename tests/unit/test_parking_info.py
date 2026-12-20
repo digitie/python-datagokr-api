@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+
+from datagokr import (
+    ApiErrorResponse,
+    DataGoKrClient,
+    ResponseParseError,
+    ValidationError,
+    get_api_catalog_entry,
+)
+
+ID = "00000-19199-00003-00-1"
+REALTIME = {
+    "prk_center_id": ID,
+    "pkfc_ParkingLots_total": "34",
+    "pkfc_Available_ParkingLots_total": "0",
+}
+PAGE = {
+    "resultCode": "0",
+    "resultMsg": "SUCCESS",
+    "pageNo": "1",
+    "numOfRows": "10",
+    "totalCount": "1",
+    "PrkRealtimeInfo": [REALTIME],
+}
+
+
+@pytest.mark.parametrize(
+    ("method", "key", "fields"),
+    [
+        (
+            "facilities",
+            "PrkSttusInfo",
+            {
+                "prk_plce_nm": "공영주차장",
+                "prk_plce_entrc_la": "37.510818",
+                "prk_cmprt_co": "103",
+            },
+        ),
+        (
+            "operations",
+            "PrkOprInfo",
+            {
+                "opertn_bs_free_time": "0",
+                "Sunday": {"opertn_start_time": "090000", "opertn_end_time": "180000"},
+                "basic_info": {"parking_chrge_bs_chrge": "1200"},
+                "fxamt_info": {"parking_chrge_one_day_chrge": "10000"},
+            },
+        ),
+        ("realtime", "PrkRealtimeInfo", REALTIME),
+    ],
+)
+async def test_parking_v1(method: str, key: str, fields: dict[str, Any]) -> None:
+    row = {"prk_center_id": ID, **fields, "new_field": ""}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        endpoint = f"https://apis.data.go.kr/B553881/Parking_v1/{key}_v1"
+        assert str(request.url.copy_with(query=None)) == endpoint
+        entry = get_api_catalog_entry(f"parking_info:{method}")
+        assert (entry.endpoint, entry.list_method) == (endpoint, method)
+        assert dict(request.url.params) == {
+            "format": "2",
+            "pageNo": "2",
+            "numOfRows": "10",
+            "serviceKey": "test",
+            "sidoCd": "11",
+            "sigunguCd": "11110",
+        }
+        return httpx.Response(
+            200,
+            json={
+                "resultCode": "0",
+                "pageNo": "2",
+                "numOfRows": "10",
+                "totalCount": "11",
+                key: [row],
+            },
+        )
+
+    async with DataGoKrClient(
+        api_key="test", http_transport=httpx.MockTransport(respond)
+    ) as client:
+        page = await getattr(client.parking_info, method)(
+            page_no=2,
+            num_of_rows=10,
+            sido_cd="11",
+            sigungu_cd="11110",
+        )
+    assert page.total_pages == 2
+    (item,) = page.items
+    assert item.prk_center_id == ID
+    assert item.raw == row
+    if method == "realtime":
+        assert item.pkfc_available_parking_lots_total == 0
+        assert item.pkfc_parking_lots_total == 34
+    elif method == "facilities":
+        assert item.prk_cmprt_co == 103
+        assert item.prk_plce_entrc_la == 37.510818
+    else:
+        assert item.sunday["opertn_start_time"] == "090000"
+        assert item.basic_info["parking_chrge_bs_chrge"] == "1200"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"resultCode": ""},
+        {"pageNo": 2},
+        {"totalCount": 0},
+        {"totalCount": "x"},
+        {"PrkRealtimeInfo": []},
+        {"PrkRealtimeInfo": "bad"},
+        {"PrkRealtimeInfo": [None]},
+        {"PrkRealtimeInfo": [{"prk_center_id": ID}]},
+        {"PrkRealtimeInfo": [{**REALTIME, "prk_center_id": ""}]},
+        {"PrkRealtimeInfo": [{**REALTIME, "pkfc_Available_ParkingLots_total": False}]},
+        {"PrkRealtimeInfo": [{**REALTIME, "pkfc_ParkingLots_total": "-1"}]},
+    ],
+)
+async def test_malformed_page_is_not_empty_or_full(changes: dict[str, Any]) -> None:
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={**PAGE, **changes}))
+    async with DataGoKrClient(http_transport=transport) as client:
+        with pytest.raises(ResponseParseError):
+            await client.parking_info.realtime()
+
+
+async def test_empty_and_api_errors() -> None:
+    responses = iter(
+        [
+            httpx.Response(200, json={**PAGE, "PrkRealtimeInfo": [], "totalCount": 0}),
+            httpx.Response(200, json={"resultCode": "12", "resultMsg": "NO_OPENAPI_SERVICE_ERROR"}),
+            httpx.Response(
+                200,
+                content=b"<OpenAPI_ServiceResponse><cmmMsgHeader>"
+                b"<returnReasonCode>30</returnReasonCode>"
+                b"</cmmMsgHeader></OpenAPI_ServiceResponse>",
+            ),
+        ]
+    )
+    async with DataGoKrClient(http_transport=httpx.MockTransport(lambda _: next(responses))) as c:
+        assert not (await c.parking_info.realtime()).items
+        for code in ("12", "30"):
+            with pytest.raises(ApiErrorResponse) as exc:
+                await c.parking_info.realtime()
+            assert exc.value.code == code
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"sido_cd": "1"},
+        {"sigungu_cd": "abcde"},
+        {"num_of_rows": 10000},
+        {"page_no": False},
+    ],
+)
+async def test_invalid_request(params: dict[str, Any]) -> None:
+    async with DataGoKrClient(http_transport=httpx.MockTransport(lambda _: pytest.fail())) as c:
+        with pytest.raises(ValidationError):
+            await c.parking_info.facilities(**params)

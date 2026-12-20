@@ -20,6 +20,7 @@ from datagokr.services.openapi import (
     KWATER_SLUICE_HOUR_ENDPOINT,
     KWATER_SLUICE_TEN_MINUTE_ENDPOINT,
 )
+from datagokr.services.parking_info import PARKING_INFO_BASE
 from datagokr.services.standard import (
     CITY_PARK_ENDPOINT,
     CULTURAL_FESTIVAL_ENDPOINT,
@@ -290,6 +291,28 @@ _CATALOG_ROWS: Final[tuple[ApiCatalogEntry, ...]] = (
         ),
         endpoint=RECREATION_FOREST_ENDPOINT,
         service_attr="recreation_forest",
+    ),
+    *(
+        ApiCatalogEntry(
+            key=f"parking_info:{method}",
+            data_source="한국교통안전공단 주차정보",
+            title=title,
+            description_lines=("주차장 관리 ID로 연결하는 전국 주차정보입니다.", title),
+            endpoint=f"{PARKING_INFO_BASE}/{key}_v1",
+            service_attr="parking_info",
+            list_method=method,
+            supports_response_type=False,
+            optional_params=(
+                ParamSpec("sido_cd", required=False, label="시도코드(2자리)"),
+                ParamSpec("sigungu_cd", required=False, label="시군구코드(5자리)"),
+            ),
+            service_key_url="https://www.data.go.kr/data/15099883/openapi.do",
+        )
+        for method, key, title in (
+            ("facilities", "PrkSttusInfo", "주차장 시설정보"),
+            ("operations", "PrkOprInfo", "주차장 운영정보"),
+            ("realtime", "PrkRealtimeInfo", "주차장 실시간 정보"),
+        )
     ),
     *(_file_data(slug) for slug in FILE_DATASETS),
     ApiCatalogEntry(
