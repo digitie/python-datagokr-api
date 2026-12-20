@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 주차 오류에는 알려진 코드 또는 `UNKNOWN`과 고정 문구만 표시한다. 응답의 페이지 크기와 전체 건수로 계산한 행 수가 다르면 `ResponseParseError`로 거부한다.
+
 ### Added
 
 - `client.file_data.iter_file_all(dataset)`으로 주차장시설정보·강문화관·으뜸촌·농어촌체험휴양마을·

@@ -178,3 +178,44 @@ async def test_xml_single_parking_record() -> None:
     async with DataGoKrClient(http_transport=transport) as client:
         page = await client.parking_info.realtime(num_of_rows=10)
     assert page.items[0].raw == REALTIME
+
+
+@pytest.mark.parametrize("gateway", [True, False])
+@pytest.mark.parametrize("code", ["30", "key%2Bprivate", "123456", {"key": "private"}])
+async def test_safe_error(gateway: bool, code: object) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        header = {"returnReasonCode": code, "errMsg": str(request.url)}
+        payload = (
+            {"OpenAPI_ServiceResponse": {"cmmMsgHeader": header}}
+            if gateway
+            else {"resultCode": code, "resultMsg": str(request.url) + " key+private"}
+        )
+        return httpx.Response(200, json=payload)
+
+    async with DataGoKrClient(
+        api_key="key+private", http_transport=httpx.MockTransport(respond)
+    ) as client:
+        with pytest.raises((ApiErrorResponse, ResponseParseError)) as caught:
+            await client.parking_info.realtime()
+        exc = caught.value
+        assert "private" not in repr((str(exc), exc, exc.args, vars(exc)))
+        if isinstance(exc, ApiErrorResponse):
+            assert exc.code == ("30" if code == "30" else "UNKNOWN")
+            assert exc.payload is None
+
+
+@pytest.mark.parametrize(
+    ("number", "length", "valid"),
+    [(1, 1, False), (2, 9, False), (3, 1, False), (3, 2, True), (4, 0, True)],
+)
+async def test_fixed_offsets(number: int, length: int, valid: bool) -> None:
+    data = {**PAGE, "pageNo": number, "totalCount": 22, "PrkRealtimeInfo": [REALTIME] * length}
+    async with DataGoKrClient(
+        http_transport=httpx.MockTransport(lambda _: httpx.Response(200, json=data))
+    ) as client:
+        result = client.parking_info.realtime(page_no=number, num_of_rows=10)
+        if valid:
+            assert len((await result).items) == length
+        else:
+            with pytest.raises(ResponseParseError):
+                await result

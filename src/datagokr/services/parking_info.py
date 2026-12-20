@@ -89,7 +89,9 @@ class ParkingInfoService:
         if isinstance(gateway, dict):
             header = gateway.get("cmmMsgHeader")
             if isinstance(header, dict) and header.get("returnReasonCode"):
-                raise ApiErrorResponse(str(header["returnReasonCode"]), "parking gateway error")
+                raise ApiErrorResponse(
+                    _safe_code(header["returnReasonCode"]), "parking gateway error"
+                )
         body = payload.get("response", payload)
         if (
             not isinstance(body, dict)
@@ -97,9 +99,9 @@ class ParkingInfoService:
             or not str(body["resultCode"]).strip()
         ):
             raise ResponseParseError(f"{key}: missing resultCode")
-        code = str(body["resultCode"]).strip()
+        code = _safe_code(body["resultCode"])
         if code not in ("0", "00"):
-            raise ApiErrorResponse(code, str(body.get("resultMsg") or "parking API error"))
+            raise ApiErrorResponse(code, "parking API error")
 
         total = _count(body, "totalCount")
         size = _count(body, "numOfRows")
@@ -113,11 +115,7 @@ class ParkingInfoService:
         if rows in (None, "") and total == 0:
             rows = []
         remaining = total - (page_no - 1) * size
-        if (
-            not isinstance(rows, list)
-            or (not rows and remaining > 0)
-            or len(rows) > max(0, min(size, remaining))
-        ):
+        if not isinstance(rows, list) or len(rows) != max(0, min(size, remaining)):
             raise ResponseParseError(f"{key}: invalid row list or totalCount")
 
         items: list[T] = []
@@ -136,3 +134,30 @@ def _count(body: Mapping[str, Any], key: str) -> int:
     if not re.fullmatch(r"[0-9]{1,12}", text):
         raise ResponseParseError(f"parking: invalid {key}")
     return int(text)
+
+
+def _safe_code(value: object) -> str:
+    if type(value) in (str, int):
+        code = str(value).strip()
+        if code in {
+            "0",
+            "00",
+            "01",
+            "02",
+            "03",
+            "04",
+            "05",
+            "10",
+            "11",
+            "12",
+            "20",
+            "21",
+            "22",
+            "30",
+            "31",
+            "32",
+            "33",
+            "99",
+        }:
+            return code
+    return "UNKNOWN"
