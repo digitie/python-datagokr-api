@@ -366,3 +366,12 @@ async def test_tago_bus_city_accepts_lowercase_and_camel_case_without_schema_dri
     assert lower_page.items[0].city_name == "Seoul"
     assert camel_page.items[0].city_code == "21"
     assert camel_page.items[0].city_name == "Busan"
+
+
+def test_public_parking_institution_aliases() -> None:
+    """같은 관리번호라도 제공기관이 다르면 소비자가 구별할 수 있어야 한다."""
+    for code_key, name_key in (("insttCode", "insttNm"), ("instt_code", "instt_nm")):
+        row = {"prkplceNo": "SAME", code_key: "CITY", name_key: "시청"}
+        item = PublicParkingLot.model_validate({**row, "raw": row})
+        assert (item.instt_code, item.instt_nm) == ("CITY", "시청")
+        assert item.raw == row
