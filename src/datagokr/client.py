@@ -18,6 +18,7 @@ from datagokr.services import (
     CulturalFestivalService,
     KwaterSluiceService,
     MuseumArtGalleryService,
+    ParkingInfoService,
     ParkingLotService,
     RecreationForestService,
     RuralExperienceVillageService,
@@ -77,6 +78,7 @@ class DataGoKrClient:
             public_transport=self._public_transport,
             schema_drift=drift,
         )
+        self.parking_info = ParkingInfoService(transport=self._transport)
         self.parking = ParkingLotService(
             transport=self._transport,
             public_transport=self._public_transport,

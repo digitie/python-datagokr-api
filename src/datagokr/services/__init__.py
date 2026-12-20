@@ -30,6 +30,7 @@ from datagokr.services.openapi import (
     TagoIntercityBusService,
     TagoTrainService,
 )
+from datagokr.services.parking_info import ParkingInfoService
 from datagokr.services.standard import (
     CITY_PARK_ENDPOINT,
     CULTURAL_FESTIVAL_ENDPOINT,
@@ -108,6 +109,7 @@ __all__ = [
     "FileDataService",
     "KwaterSluiceService",
     "MuseumArtGalleryService",
+    "ParkingInfoService",
     "ParkingLotService",
     "RecreationForestService",
     "RuralExperienceVillageService",
