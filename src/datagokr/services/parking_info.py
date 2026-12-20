@@ -91,7 +91,11 @@ class ParkingInfoService:
             if isinstance(header, dict) and header.get("returnReasonCode"):
                 raise ApiErrorResponse(str(header["returnReasonCode"]), "parking gateway error")
         body = payload.get("response", payload)
-        if not isinstance(body, dict) or not str(body.get("resultCode", "")).strip():
+        if (
+            not isinstance(body, dict)
+            or type(body.get("resultCode")) not in (str, int)
+            or not str(body["resultCode"]).strip()
+        ):
             raise ResponseParseError(f"{key}: missing resultCode")
         code = str(body["resultCode"]).strip()
         if code not in ("0", "00"):

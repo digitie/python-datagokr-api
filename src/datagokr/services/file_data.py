@@ -123,11 +123,13 @@ FILE_DATASETS: dict[str, FileDataCatalogEntry] = {
         row_count=222709,
         update_cycle="수시 (1회성 데이터)",
         modified_on=date(2026, 9, 18),
+        license_note="이용허락범위 제한 없음",
         freshness_note="파일 기준일 20230510",
         csv_columns=(
             "주차장 관리번호",
             "주차장명",
             "주차장 주소",
+            "주차장 폐지일자",
             "주차장 입구위치 위도",
             "주차장 입구위치 경도",
             "주차장의 총 주차구획 수",
@@ -143,6 +145,7 @@ FILE_DATASETS: dict[str, FileDataCatalogEntry] = {
         row_count=5,
         update_cycle="수시 (1회성 데이터)",
         modified_on=date(2025, 8, 14),
+        license_note="이용허락범위 제한 없음",
         freshness_note="파일 기준일 20240913",
         csv_columns=(
             "문화관명",
@@ -163,6 +166,7 @@ FILE_DATASETS: dict[str, FileDataCatalogEntry] = {
         row_count=66,
         update_cycle="연간",
         modified_on=date(2026, 9, 1),
+        license_note="이용허락범위 제한 없음",
         freshness_note="파일 기준일 20251231",
         csv_columns=(
             "시도",
@@ -182,13 +186,16 @@ FILE_DATASETS: dict[str, FileDataCatalogEntry] = {
         row_count=1099,
         update_cycle="수시 (1회성 데이터)",
         modified_on=date(2026, 9, 1),
+        license_note="이용허락범위 제한 없음",
         freshness_note="파일 기준일 20230512",
         csv_columns=(
             "체험마을명",
             "시도명",
             "시군구명",
+            "체험프로그램구분",
             "체험프로그램명",
             "소재지도로명주소",
+            "소재지지번주소",
             "위도",
             "경도",
         ),
@@ -203,11 +210,15 @@ FILE_DATASETS: dict[str, FileDataCatalogEntry] = {
         row_count=64,
         update_cycle="연간",
         modified_on=date(2026, 8, 19),
+        license_note="이용허락범위 제한 없음",
         freshness_note="파일 기준일 20260731",
         csv_columns=(
             "상호명",
             "주소",
             "주종",
+            "홈페이지",
+            "양조장상시방문가능여부",
+            "양조장예약방문가능여부",
             "양조장선정유효기간년도",
         ),
     ),
@@ -241,7 +252,7 @@ class FileDataService:
         if self._public_transport is None:
             raise RuntimeError("public file transport is required; use DataGoKrClient")
 
-        metadata = _parse_response(await self._public_transport.get(
+        response = await self._public_transport.get(
             "https://www.data.go.kr/tcs/dss/selectFileDataDownload.do",
             params={
                 "publicDataPk": entry.public_data_pk,
@@ -250,7 +261,8 @@ class FileDataService:
                 "fileDetailSn": "1",
                 "publicDataTyCode": "PR0051",
             },
-        ))
+        )
+        metadata = _parse_response(response)
         info = metadata.get("dataSetFileDetailInfo")
         file_id = metadata.get("atchFileId")
         if (

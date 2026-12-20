@@ -109,6 +109,7 @@ async def test_parking_v1(method: str, key: str, fields: dict[str, Any]) -> None
     "changes",
     [
         {"resultCode": ""},
+        {"resultCode": None},
         {"pageNo": 2},
         {"totalCount": 0},
         {"totalCount": "x"},
@@ -162,3 +163,18 @@ async def test_invalid_request(params: dict[str, Any]) -> None:
     async with DataGoKrClient(http_transport=httpx.MockTransport(lambda _: pytest.fail())) as c:
         with pytest.raises(ValidationError):
             await c.parking_info.facilities(**params)
+
+
+async def test_xml_single_parking_record() -> None:
+    xml = b"""<response>
+      <resultCode>0</resultCode><pageNo>1</pageNo><numOfRows>10</numOfRows>
+      <totalCount>1</totalCount><PrkRealtimeInfo><Prk>
+        <prk_center_id>00000-19199-00003-00-1</prk_center_id>
+        <pkfc_ParkingLots_total>34</pkfc_ParkingLots_total>
+        <pkfc_Available_ParkingLots_total>0</pkfc_Available_ParkingLots_total>
+      </Prk></PrkRealtimeInfo>
+    </response>"""
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, content=xml))
+    async with DataGoKrClient(http_transport=transport) as client:
+        page = await client.parking_info.realtime(num_of_rows=10)
+    assert page.items[0].raw == REALTIME
