@@ -139,8 +139,8 @@ class PublicParkingLot(StandardItem):
     longitude: float | None = None
     pwdbs_ppk_zone_yn: str | None = Field(default=None, alias="pwdbsPpkZoneYn")
     reference_date: date | None = Field(default=None, alias="referenceDate")
-    instt_code: str | None = None
-    instt_nm: str | None = None
+    instt_code: str | None = Field(default=None, alias="insttCode")
+    instt_nm: str | None = Field(default=None, alias="insttNm")
 
     @field_validator(
         "prkcmprt",
@@ -617,3 +617,50 @@ class TagoTrainTimetable(StandardItem):
         if isinstance(value, bool):
             raise ValueError("adultcharge must be a non-negative amount, not a boolean")
         return value
+
+
+class ParkingFacility(StandardItem):
+    """한국교통안전공단 주차장 시설정보. 관리 ID는 확장 ID까지 보존한다."""
+
+    prk_center_id: str
+    prk_plce_nm: str | None = None
+    prk_plce_adres: str | None = None
+    prk_plce_entrc_la: float | None = None
+    prk_plce_entrc_lo: float | None = None
+    prk_cmprt_co: int | None = Field(default=None, ge=0)
+    prk_plce_adres_sido: str | None = None
+    prk_plce_adres_sigungu: str | None = None
+    parkng_chrge_se: str | None = None
+    parkng_chrge_se_nm: str | None = None
+    prk_manage_agent: str | None = None
+    prk_manage_agent_nm: str | None = None
+
+
+class ParkingOperation(StandardItem):
+    """요일별 시각과 요금 묶음은 원천의 중첩 구조를 유지한다."""
+
+    prk_center_id: str
+    opertn_bs_free_time: int | None = Field(default=None, ge=0)
+    sunday: dict[str, Any] | None = Field(default=None, alias="Sunday")
+    monday: dict[str, Any] | None = Field(default=None, alias="Monday")
+    tuesday: dict[str, Any] | None = Field(default=None, alias="Tuesday")
+    wednesday: dict[str, Any] | None = Field(default=None, alias="Wednesday")
+    thursday: dict[str, Any] | None = Field(default=None, alias="Thursday")
+    friday: dict[str, Any] | None = Field(default=None, alias="Friday")
+    saturday: dict[str, Any] | None = Field(default=None, alias="Saturday")
+    holiday: dict[str, Any] | None = Field(default=None, alias="Holiday")
+    basic_info: dict[str, Any] | None = None
+    fxamt_info: dict[str, Any] | None = None
+
+
+class ParkingRealtime(StandardItem):
+    prk_center_id: str
+    pkfc_parking_lots_total: int = Field(alias="pkfc_ParkingLots_total", ge=0)
+    pkfc_available_parking_lots_total: int = Field(alias="pkfc_Available_ParkingLots_total", ge=0)
+
+    @field_validator("pkfc_parking_lots_total", "pkfc_available_parking_lots_total", mode="before")
+    @classmethod
+    def _validate_count(cls, value: Any) -> int:
+        if not isinstance(value, (str, int)) or not _INT_TEXT_RE.fullmatch(str(value).strip()):
+            raise ValueError("invalid parking count")
+        return int(value)

@@ -7,7 +7,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 전국주차장 표준데이터의 `insttCode`·`insttNm`을 `instt_code`·`instt_nm`으로 읽도록 복원했다.
+
+- 공개 CSV와 메타데이터의 압축 해제 후 크기를 제한하고 임시 파일에서 검증한다. 검증과 순회 모두 128행마다 취소를 확인한다.
+- 주차 오류에는 알려진 코드 또는 `UNKNOWN`과 고정 문구만 표시한다. 응답의 페이지 크기와 전체 건수로 계산한 행 수가 다르면 `ResponseParseError`로 거부한다.
+
 ### Added
+
+- `client.file_data.iter_file_all(dataset)`으로 주차장시설정보·강문화관·으뜸촌·농어촌체험휴양마을·
+  찾아가는양조장 CSV를 키 없이 검증하고 읽는다. 같은 다섯 자료의 odcloud 조회도 추가했다.
+- `client.parking_info`에 한국교통안전공단 주차장 시설·운영·실시간 정보와 지역 필터를 추가했다.
+  공개 CSV 전량 검증 결과와 인증 요청의 HTTP 401·403 제약은 [사용법](README.md)에 기록했다.
 
 - `DataGoKrClient(http_transport=...)`(`AsyncHttpxTransport`에도 같은 인자): 모든 HTTP 호출(서비스키
   Open API·공개 파일 다운로드, redirect 후속 요청 포함)이 지나갈 httpx `AsyncBaseTransport`를 주입한다 —

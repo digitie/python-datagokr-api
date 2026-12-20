@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import random
-from typing import Any, Protocol
+from typing import Any, BinaryIO, Protocol
 
 import httpx
 
 from datagokr._httpx import BorrowedAsyncTransport, send_after_token
 from datagokr._ratelimit import AsyncTokenBucket
 from datagokr.config import DataGoKrConfig
-from datagokr.exceptions import TransportError
+from datagokr.exceptions import ResponseParseError, TransportError
 
 _SENSITIVE_QUERY_KEYS = frozenset(
     {
@@ -70,6 +70,16 @@ class AsyncHttpxTransport:
         self._closed = False
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> bytes:
+        return await self._request(path, params)
+
+    async def _request(
+        self,
+        path: str,
+        params: dict[str, Any] | None,
+        *,
+        sink: BinaryIO | None = None,
+        limit: int = 0,
+    ) -> bytes:
         if self._closed:
             raise RuntimeError("transport is closed")
         url = _absolute_url(path, self._base_url)
@@ -89,8 +99,23 @@ class AsyncHttpxTransport:
             try:
                 request = self._client.build_request("GET", url, params=request_params)
                 await self.rate_limiter.acquire()
-                response = await send_after_token(self._client, request, self.rate_limiter)
-                response.raise_for_status()
+                response = await send_after_token(
+                    self._client, request, self.rate_limiter, stream=sink is not None
+                )
+                try:
+                    response.raise_for_status()
+                    if sink is None:
+                        return response.content
+                    # 재시도는 이전에 받은 일부 본문을 버리고 시작한다.
+                    sink.seek(0)
+                    sink.truncate()
+                    async for chunk in response.aiter_bytes():
+                        if sink.tell() + len(chunk) > limit:
+                            raise ResponseParseError("public download exceeds byte limit")
+                        sink.write(chunk)
+                    return b""
+                finally:
+                    await response.aclose()
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
                 if _is_retryable_status(status_code) and attempt < 2:
@@ -107,8 +132,6 @@ class AsyncHttpxTransport:
                 await asyncio.sleep(0.5 * (attempt + 1) * random.uniform(0.5, 1.5))
             except (httpx.RequestError, httpx.InvalidURL) as exc:
                 raise TransportError(f"HTTP request failed: {exc.__class__.__name__}") from None
-            else:
-                return response.content
         raise AssertionError("unreachable")
 
     async def aclose(self) -> None:
@@ -125,3 +148,16 @@ def _absolute_url(path: str, base_url: str) -> str:
     if path.startswith(("http://", "https://")):
         return path
     return f"{base_url}/{path.lstrip('/')}"
+
+
+async def download_into(
+    transport: AsyncTransport, path: str, *, params: dict[str, Any], sink: BinaryIO, limit: int
+) -> None:
+    if isinstance(transport, AsyncHttpxTransport):
+        await transport._request(path, params, sink=sink, limit=limit)
+        return
+    # 기존 사용자 전송기는 get()의 바이트 반환 계약을 유지한다.
+    data = await transport.get(path, params=params)
+    if len(data) > limit:
+        raise ResponseParseError("public download exceeds byte limit")
+    sink.write(data)

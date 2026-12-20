@@ -35,7 +35,8 @@ async def send_after_token(
         try:
             if len(history) >= client.max_redirects:
                 raise httpx.TooManyRedirects("Exceeded maximum allowed redirects", request=request)
-            await response.aread()
+            if not stream:
+                await response.aread()
         finally:
             await response.aclose()
         history.append(response)
