@@ -7,7 +7,7 @@
 `python-datagokr-api`(Python import 패키지 `datagokr`)는 TripMate가 쓰는 공공데이터포털
 (data.go.kr) 표준데이터 Open API, 파일데이터 자동변환 API, 개별 OpenAPI 일부를 감싸는 작은
 typed Python client 라이브러리입니다. `DataGoKrClient`는 async 전용 인터페이스로 서비스별
-속성(`museum_art`, `parking`, `tourist_attraction`, `festival`, `special_street`,
+속성(`museum_art`, `parking`, `parking_info`, `tourist_attraction`, `festival`, `special_street`,
 `traditional_market`, `city_park`, `rural_experience_village`, `recreation_forest`, `file_data`, `agri_weather`, `kwater_sluice`, `express_bus`, `intercity_bus`, `train`)을 제공하며, 모든 응답을 Pydantic v2 모델로
 typed 변환합니다.
 
@@ -18,7 +18,8 @@ typed 변환합니다.
 | 표면 | 진입점 | 설명 |
 |------|--------|------|
 | 표준데이터 9종 | `client.museum_art` / `client.parking` / `client.tourist_attraction` / `client.festival` / `client.special_street` / `client.traditional_market` / `client.city_park` / `client.rural_experience_village` / `client.recreation_forest` | 박물관미술관·주차장·관광지·문화축제·지역특화거리·전통시장·도시공원·농어촌체험휴양마을·휴양림 표준데이터 Open API(축제 외 8종은 포털 공개 파일도) |
-| 파일데이터 자동변환 4종 | `client.file_data` | 서울 책방, 경기 무슬림 친화 음식점, 안산 세계맛집, 제주 향토음식점 raw row 보존 조회 |
+| 파일데이터 자동변환 9종 | `client.file_data` | 서울 책방, 경기 무슬림 친화 음식점, 안산 세계맛집, 제주 향토음식점 및 교통·지도 5종(공개 CSV 포함) |
+| 주차정보 | `client.parking_info` | 한국교통안전공단 시설·운영·실시간 주차정보 |
 | 개별 OpenAPI 2종 | `client.agri_weather` / `client.kwater_sluice` | 농업기상 관측지점 상세정보, 한국수자원공사 수문 운영 정보 |
 | TAGO 버스 2종 | `client.express_bus` / `client.intercity_bus` | 고속·시외버스 터미널·도시·등급 및 출발/도착지 기준 운행정보 |
 | TAGO 열차 | `client.train` | 도시·차량종류·도시별 철도역 및 출발/도착 역 기준 예정 운행편 |
@@ -79,6 +80,71 @@ async with DataGoKrClient(max_rps=5) as client:
 인증키는 `DataGoKrClient(api_key="...")`로 직접 넘기거나 `DATA_GO_KR_SERVICE_KEY`
 환경변수에 설정합니다. data.go.kr 엔드포인트 서비스키 환경변수는 형제 저장소와
 이 이름으로 통일합니다(`docs/decisions.md` D-002). `.env`는 저장소에 포함하지 않습니다.
+
+### 교통·지도 파일과 주차정보
+
+공개 CSV는 아래 다섯 자료에서 서비스키 없이 쓸 수 있다. 표의 파일 기준일과 행 수는
+2026-12-20 포털 상세 화면과 실제 내려받은 파일을 대조한 값이다. 각 항목의
+`public_data_detail_pk`는 해당 판의 odcloud 명세에서도 확인했다.
+
+| 자료 | `dataset` | 파일 기준일 | 행 수 | 주요 열 |
+|---|---|---|---:|---|
+| [주차장시설정보](https://www.data.go.kr/data/15134478/fileData.do) | `datagokr_parking_facilities` | 2023-05-10 | 222,709 | 주차장 관리번호, 주차장명, 주차장 주소, 주차장 입구위치 위도·경도, 주차장의 총 주차구획 수 |
+| [강문화관](https://www.data.go.kr/data/15006197/fileData.do) | `datagokr_river_museums` | 2024-09-13 | 5 | 구간명, 문화관명, 주소, 전화번호, 운영시간, 주요시설 |
+| [으뜸촌](https://www.data.go.kr/data/15117119/fileData.do) | `datagokr_eutteum_villages` | 2025-12-31 | 66 | 시도, 시군, 마을명, 심사연도, 체험, 교육, 음식, 숙박, 주소 |
+| [농어촌체험휴양마을](https://www.data.go.kr/data/15132811/fileData.do) | `datagokr_rural_villages` | 2023-05-12 | 1,099 | 시도명, 시군구명, 체험마을명, 체험프로그램명, 소재지도로명주소, 위도, 경도 |
+| [찾아가는양조장](https://www.data.go.kr/data/15048756/fileData.do) | `datagokr_visiting_breweries` | 2026-07-31 | 64 | 상호명, 주소, 주종, 홈페이지, 양조장상시방문가능여부, 양조장예약방문가능여부, 양조장선정유효기간년도 |
+
+```python
+async with DataGoKrClient(timeout=60, max_rps=1) as client:
+    async for row in client.file_data.iter_file_all("datagokr_river_museums"):
+        print(row.raw["문화관명"], row.raw["주소"])
+```
+
+CSV는 열 이름 양끝 공백만 제거하고 빈 문자열을 포함해 원문 값을 보존한다.
+마을 파일의 좌표 열에는 실제로 공백이 있다. 주차장 파일은 약 26 MB이며
+전체 파일을 검증한 뒤 한 행씩 반환한다. 등록 판이나 필수 열, 행 너비, 행 수가
+다르면 `ResponseParseError`로 중단한다. 포털 판이 바뀌면 카탈로그를 다시 확인한다.
+odcloud 승인 키가 있으면 `await client.file_data.list(dataset, page_no=1, per_page=10)`
+또는 `await client.file_data.river_museums(per_page=10)`처럼 접두어를 뺀 이름으로 조회한다.
+
+[한국교통안전공단 주차정보 제공 API](https://www.data.go.kr/data/15099883/openapi.do)는
+`DATA_GO_KR_SERVICE_KEY`가 필요하다. 상세 화면에 첨부된
+[기술문서](https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_000000007705370&fileDetailSn=1)의
+`Parking_v1` 계약을 사용한다. 세 메서드 모두 시도 2자리, 시군구 5자리 필터를 생략할 수 있다.
+
+```python
+async with DataGoKrClient(max_rps=1) as client:
+    facilities = await client.parking_info.facilities(page_no=1, num_of_rows=100)
+    operations = await client.parking_info.operations(sido_cd="11")
+    page = await client.parking_info.realtime(sido_cd="11", sigungu_cd="11110")
+    for item in page.items:
+        print(item.prk_center_id, item.pkfc_available_parking_lots_total)
+```
+
+페이지는 `total_count`, `total_pages`, `items`를 제공한다. 시설·운영·실시간은
+각각 `PrkSttusInfo_v1`, `PrkOprInfo_v1`, `PrkRealtimeInfo_v1`을 `format=2`로
+호출한다. 행 순서 대신 확장 ID를 포함한 `prk_center_id`로 연결한다. 운영시간과
+요금은 `item.sunday`, `item.basic_info`, `item.fxamt_info` 등 중첩 구조로 보존한다.
+실시간 원문 `pkfc_ParkingLots_total`과 `pkfc_Available_ParkingLots_total`은
+각각 총 구획 수와 주차 가능 구획 수다. 0도 유효하며 명세에 관측 시각은 없다.
+모든 원문은 `item.raw`에서 확인할 수 있다.
+
+#### 검증 결과와 결합 시 주의점
+
+2026-12-20 공개 CSV 5종의 전량 순회가 통과했다. 서비스키를 넣은 실서버 요청은
+주차정보 세 기능에서 각각 HTTP 403, odcloud 다섯 자료에서 각각 HTTP 401을 받았다.
+인증 성공 응답은 확인하지 못했다. 주차 기술문서의 JSON 예제는 세 기능별 2행씩
+모의 전송해 원문 보존을 확인했다. odcloud는 자료별 명세
+(`https://infuser.odcloud.kr/oas/docs?namespace={자료번호}/v1`)와 모의 응답으로 검증했다.
+
+- 같은 날 [전국주차장](https://www.data.go.kr/data/15012896/standard.do) 19,699행과 비교했다.
+  15134478의 관리번호는 `prkplce_no`와 일치하는 값이 없었다. 주차장명 공란은
+  130,900행이고, 이름과 주소(도로명 또는 지번)가 모두 일치한 행은 199개였다.
+- [전국농어촌체험휴양마을](https://www.data.go.kr/data/15013113/standard.do) 1,261행과
+  시도·시군구·마을명의 양끝 공백만 제거해 대조했다. 양쪽에서 유일하고 일치한 행은
+  으뜸촌 32개, 보강 파일 535개였다. 미일치만으로 으뜸촌 여부를 확정할 수 없다.
+  기존 표준데이터 호출은 `client.rural_experience_village.iter_file_all()`이다.
 
 ### 일반철도 예정 운행정보
 
@@ -205,12 +271,13 @@ python -m ruff check .
 python -m mypy src/datagokr
 ```
 
-live 테스트는 실제 data.go.kr 엔드포인트를 호출하므로 `DATA_GO_KR_SERVICE_KEY`가 있을 때만
+공개 CSV는 `python -m pytest -m live tests/integration/test_live_file_data.py -k public_csv`로 키 없이 검증한다.
+인증이 필요한 live 테스트는 `DATA_GO_KR_SERVICE_KEY`가 있을 때만
 `python -m pytest -m live`로 별도 실행합니다.
 
 ## 데이터 출처
 
-현재 포함한 표준데이터셋은 아래 여섯 가지입니다.
+현재 포함한 표준데이터셋은 아래 아홉 가지입니다.
 
 - 전국박물관미술관정보표준데이터: `tn_pubr_public_museum_artgr_info_api`
 - 전국주차장정보표준데이터: `tn_pubr_prkplce_info_api`
@@ -276,8 +343,9 @@ TripMate 문서에서 별도 `python-*-api` 소유가 없는 data.go.kr OpenAPI�
 |------|------|
 | `src/datagokr/client.py` | `DataGoKrClient` 진입점과 서비스 속성 조립 |
 | `src/datagokr/config.py` | 환경변수·인증키·RustFS 설정 로딩 |
-| `src/datagokr/services/standard.py` | 표준데이터 6종 서비스 |
-| `src/datagokr/services/file_data.py` | 파일데이터 자동변환 카탈로그와 서비스 |
+| `src/datagokr/services/standard.py` | 표준데이터 9종 서비스 |
+| `src/datagokr/services/file_data.py` | 파일데이터 자동변환 카탈로그와 공개 CSV |
+| `src/datagokr/services/parking_info.py` | 한국교통안전공단 주차정보 |
 | `src/datagokr/services/openapi.py` | 개별 OpenAPI(농업기상, 수문, TAGO 버스) 서비스 |
 | `src/datagokr/models.py` | Pydantic v2 응답 모델 |
 | `src/datagokr/transport.py` | httpx 기반 비동기 전송 계층 |

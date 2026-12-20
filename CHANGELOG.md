@@ -9,6 +9,11 @@
 
 ### Added
 
+- `client.file_data.iter_file_all(dataset)`으로 주차장시설정보·강문화관·으뜸촌·농어촌체험휴양마을·
+  찾아가는양조장 CSV를 키 없이 검증하고 읽는다. 같은 다섯 자료의 odcloud 조회도 추가했다.
+- `client.parking_info`에 한국교통안전공단 주차장 시설·운영·실시간 정보와 지역 필터를 추가했다.
+  공개 CSV 전량 검증 결과와 인증 요청의 HTTP 401·403 제약은 [사용법](README.md)에 기록했다.
+
 - `DataGoKrClient(http_transport=...)`(`AsyncHttpxTransport`에도 같은 인자): 모든 HTTP 호출(서비스키
   Open API·공개 파일 다운로드, redirect 후속 요청 포함)이 지나갈 httpx `AsyncBaseTransport`를 주입한다 —
   호출 로그 래퍼 같은 관측 계층용. timeout·redirect 설정은 라이브러리 것을 그대로 쓰고, 주입 transport는
