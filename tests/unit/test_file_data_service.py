@@ -23,6 +23,11 @@ class FakeTransport:
 
 def test_file_data_catalog_contains_curated_candidates() -> None:
     assert set(FILE_DATASETS) == {
+        "datagokr_parking_facilities",
+        "datagokr_river_museums",
+        "datagokr_eutteum_villages",
+        "datagokr_rural_villages",
+        "datagokr_visiting_breweries",
         "datagokr_seoul_bookstores",
         "datagokr_gyeonggi_muslim_friendly_restaurants",
         "datagokr_ansan_world_restaurants",

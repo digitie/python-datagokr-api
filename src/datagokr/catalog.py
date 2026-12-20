@@ -291,10 +291,7 @@ _CATALOG_ROWS: Final[tuple[ApiCatalogEntry, ...]] = (
         endpoint=RECREATION_FOREST_ENDPOINT,
         service_attr="recreation_forest",
     ),
-    _file_data("datagokr_seoul_bookstores"),
-    _file_data("datagokr_gyeonggi_muslim_friendly_restaurants"),
-    _file_data("datagokr_ansan_world_restaurants"),
-    _file_data("datagokr_jeju_local_restaurants"),
+    *(_file_data(slug) for slug in FILE_DATASETS),
     ApiCatalogEntry(
         key="agri_weather:station_list",
         data_source="농업기상 관측정보",
