@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import csv
+import io
 import json
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
@@ -219,13 +222,60 @@ def get_file_dataset(slug: str) -> FileDataCatalogEntry:
 
 
 class FileDataService:
-    """data.go.kr 파일데이터 자동변환 API의 raw row 서비스."""
+    """data.go.kr 파일데이터 자동변환 API와 포털 공개 CSV의 원본 행 조회."""
 
-    def __init__(self, *, transport: AsyncTransport) -> None:
+    def __init__(
+        self, *, transport: AsyncTransport, public_transport: AsyncTransport | None = None
+    ) -> None:
+        self._public_transport = public_transport
         self._transport = transport
         self._adapter: TypeAdapter[PublicFileDataRecord] = TypeAdapter(
             PublicFileDataRecord
         )
+
+    async def iter_file_all(self, dataset: str) -> AsyncIterator[PublicFileDataRecord]:
+        """등록된 판의 포털 공개 CSV를 검증한 뒤 서비스키 없이 전량 순회한다."""
+        entry = get_file_dataset(dataset)
+        if not entry.csv_columns:
+            raise ValidationError(f"no verified public CSV for {dataset}")
+        if self._public_transport is None:
+            raise RuntimeError("public file transport is required; use DataGoKrClient")
+
+        metadata = _parse_response(await self._public_transport.get(
+            "https://www.data.go.kr/tcs/dss/selectFileDataDownload.do",
+            params={
+                "publicDataPk": entry.public_data_pk,
+                "publicDataDetailPk": entry.public_data_detail_pk,
+                "atchFileId": "",
+                "fileDetailSn": "1",
+                "publicDataTyCode": "PR0051",
+            },
+        ))
+        info = metadata.get("dataSetFileDetailInfo")
+        file_id = metadata.get("atchFileId")
+        if (
+            metadata.get("status") is not True
+            or not isinstance(info, dict)
+            or info.get("publicDataPk") != entry.public_data_pk
+            or info.get("publicDataDetailPk") != entry.public_data_detail_pk
+            or not isinstance(file_id, str)
+            or not file_id.startswith("FILE_")
+            or str(metadata.get("fileDetailSn")) != "1"
+            or not info.get("dataNm")
+        ):
+            raise ResponseParseError(f"{dataset}: invalid portal download metadata")
+
+        content = await self._public_transport.get(
+            "https://www.data.go.kr/cmm/cmm/fileDownload.do",
+            params={"atchFileId": file_id, "fileDetailSn": "1", "dataNm": info["dataNm"]},
+        )
+        encoding = await asyncio.to_thread(_validate_csv, content, entry)
+        # 주차장 22만 행을 모델 목록으로 한꺼번에 만들지 않는다.
+        with io.TextIOWrapper(io.BytesIO(content), encoding=encoding, newline="") as source:
+            reader = csv.reader(source, strict=True)
+            headers = [key.strip() for key in next(reader)]
+            for row in reader:
+                yield PublicFileDataRecord(raw=dict(zip(headers, row, strict=True)))
 
     def datasets(self) -> tuple[FileDataCatalogEntry, ...]:
         return tuple(FILE_DATASETS.values())
@@ -334,6 +384,34 @@ class FileDataService:
 
     async def visiting_breweries(self, **kwargs: Any) -> StandardPage[PublicFileDataRecord]:
         return await self.list("datagokr_visiting_breweries", **kwargs)
+
+
+def _validate_csv(content: bytes, entry: FileDataCatalogEntry) -> str:
+    """첫 행을 넘기기 전에 고정 판의 열과 전체 행 수를 확인한다."""
+    for encoding in ("utf-8-sig", "cp949"):
+        try:
+            with io.TextIOWrapper(io.BytesIO(content), encoding=encoding, newline="") as source:
+                reader = csv.reader(source, strict=True)
+                headers = [key.strip() for key in next(reader, [])]
+                if (
+                    not set(entry.csv_columns).issubset(headers)
+                    or "" in headers
+                    or len(set(headers)) != len(headers)
+                ):
+                    raise ResponseParseError(f"{entry.slug}: invalid CSV headers")
+                count = 0
+                for row in reader:
+                    if len(row) != len(headers):
+                        raise ResponseParseError(f"{entry.slug}: invalid CSV row width")
+                    count += 1
+                if not count or count != entry.row_count:
+                    raise ResponseParseError(f"{entry.slug}: unexpected CSV row count {count}")
+                return encoding
+        except UnicodeDecodeError:
+            continue
+        except csv.Error:
+            raise ResponseParseError(f"{entry.slug}: malformed CSV") from None
+    raise ResponseParseError(f"{entry.slug}: expected UTF-8 or CP949 CSV")
 
 
 def _request_params(

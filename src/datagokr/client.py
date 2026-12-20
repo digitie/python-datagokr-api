@@ -113,7 +113,9 @@ class DataGoKrClient:
             public_transport=self._public_transport,
             schema_drift=drift,
         )
-        self.file_data = FileDataService(transport=self._transport)
+        self.file_data = FileDataService(
+            transport=self._transport, public_transport=self._public_transport,
+        )
         self.agri_weather = AgriWeatherService(transport=self._transport, schema_drift=drift)
         self.kwater_sluice = KwaterSluiceService(transport=self._transport, schema_drift=drift)
         self.express_bus = TagoExpressBusService(transport=self._transport, schema_drift=drift)

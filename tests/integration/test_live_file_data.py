@@ -26,3 +26,18 @@ async def test_live_odcloud_file_data_returns_rows(slug: str) -> None:
     assert page.items
     assert page.items[0].raw
     assert page.total_count >= len(page.items)
+
+
+@pytest.mark.live
+@pytest.mark.parametrize(
+    "slug", [entry.slug for entry in FILE_DATASETS.values() if entry.csv_columns]
+)
+async def test_live_public_csv(slug: str) -> None:
+    entry = FILE_DATASETS[slug]
+    count = 0
+    async with DataGoKrClient(timeout=60, max_rps=1) as client:
+        async for item in client.file_data.iter_file_all(slug):
+            if count == 0:
+                assert set(entry.csv_columns).issubset(item.raw)
+            count += 1
+    assert count == entry.row_count

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
+import httpx
 import pytest
 
+from datagokr import DataGoKrClient, ResponseParseError
 from datagokr.exceptions import ApiErrorResponse
 from datagokr.services import FILE_DATASETS, FileDataService, get_file_dataset
 
@@ -56,8 +59,7 @@ async def test_file_data_service_parses_odcloud_response_and_preserves_raw() -> 
             }
           ]
         }
-        """
-        .encode()
+        """.encode()
     )
     service = FileDataService(transport=transport)
 
@@ -86,3 +88,78 @@ async def test_file_data_service_raises_api_error_response() -> None:
 
     with pytest.raises(ApiErrorResponse, match="-401"):
         await service.jeju_local_restaurants()
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "cp949"])
+async def test_csv_keeps_values_and_uses_keyless_transport(encoding: str) -> None:
+    entry = FILE_DATASETS["datagokr_river_museums"]
+    content = (
+        " 문화관명 ,구간명,주소,전화번호,운영시간,주요시설,추가\r\n"
+        + '문화관,강,"주소, 상세",,09:00,"첫째\n둘째", 01 \r\n' * 5
+    )
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "www.data.go.kr"
+        assert "serviceKey" not in request.url.params
+        if request.url.path == "/tcs/dss/selectFileDataDownload.do":
+            assert request.url.params["publicDataDetailPk"] == entry.public_data_detail_pk
+            assert request.url.params["publicDataPk"] == "15006197"
+            return httpx.Response(200, json=_metadata())
+        assert request.url.path == "/cmm/cmm/fileDownload.do"
+        assert dict(request.url.params) == {
+            "atchFileId": "FILE_1",
+            "fileDetailSn": "1",
+            "dataNm": "강문화관",
+        }
+        return httpx.Response(200, content=content.encode(encoding))
+
+    async with DataGoKrClient(
+        api_key="test", http_transport=httpx.MockTransport(respond)
+    ) as client:
+        rows = [row.raw async for row in client.file_data.iter_file_all(entry.slug)]
+    assert len(rows) == 5
+    assert rows[0]["문화관명"] == "문화관"
+    assert rows[0]["추가"] == " 01 "
+    assert rows[0]["전화번호"] == ""
+    assert rows[0]["주요시설"] == "첫째\n둘째"
+
+
+def _metadata() -> dict[str, Any]:
+    return {
+        "status": True,
+        "atchFileId": "FILE_1",
+        "fileDetailSn": "1",
+        "dataSetFileDetailInfo": {
+            "publicDataPk": "15006197",
+            "publicDataDetailPk": FILE_DATASETS["datagokr_river_museums"].public_data_detail_pk,
+            "dataNm": "강문화관",
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "문화관명,구간명,주소,전화번호,운영시간,주요시설\n1,2,3,4,5,6\n",
+        "문화관명,구간명,주소,전화번호,운영시간,주요시설\n" + "1,2,3,4,5,6\n" * 4 + "1,2\n",
+        "문화관명,구간명,주소,전화번호,운영시간,주요시설, 주소 \n" + "1,2,3,4,5,6,7\n" * 5,
+        '문화관명,구간명,주소,전화번호,운영시간,주요시설\n1,2,3,4,5,"',
+        "<html>error</html>",
+    ],
+)
+async def test_bad_csv_rejected_before_first_row(body: str) -> None:
+    public = FakeTransport(json.dumps(_metadata()).encode(), body.encode())
+    service = FileDataService(transport=FakeTransport(), public_transport=public)
+    with pytest.raises(ResponseParseError):
+        await anext(service.iter_file_all("datagokr_river_museums"))
+
+
+async def test_wrong_file_version_stops_before_download() -> None:
+    metadata = _metadata()
+    metadata["dataSetFileDetailInfo"]["publicDataDetailPk"] = "wrong"
+    public = FakeTransport(json.dumps(metadata).encode())
+    service = FileDataService(transport=FakeTransport(), public_transport=public)
+    with pytest.raises(ResponseParseError):
+        await anext(service.iter_file_all("datagokr_river_museums"))
+    with pytest.raises(ValueError):
+        await anext(service.iter_file_all("datagokr_seoul_bookstores"))
