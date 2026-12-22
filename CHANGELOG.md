@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- Python 기준을 3.12로 올렸다(`requires-python >=3.12`). 쓰는 앱이 모두 3.12다. CI도 3.12 하나로 돌린다. 공개 API와 해석 결과는 그대로다.
+
 ### Fixed
 
 - 전국주차장 표준데이터의 `insttCode`·`insttNm`을 `instt_code`·`instt_nm`으로 읽도록 복원했다.

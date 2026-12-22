@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import date, datetime
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
@@ -28,10 +28,7 @@ class DataGoKrModel(BaseModel):
         return value
 
 
-T = TypeVar("T")
-
-
-class StandardPage(DataGoKrModel, Generic[T]):
+class StandardPage[T](DataGoKrModel):
     """Uniform container for standard open API list responses."""
 
     total_count: int = 0
@@ -58,7 +55,7 @@ class StandardItem(DataGoKrModel):
         return dict(value) if isinstance(value, dict) else {}
 
 
-class OpenApiPage(DataGoKrModel, Generic[T]):
+class OpenApiPage[T](DataGoKrModel):
     """Uniform container for non-standard data.go.kr OpenAPI list responses."""
 
     total_count: int | None = None

@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
@@ -43,8 +43,6 @@ DATA_URL = "https://www.data.go.kr/download/standard.json"
 FILE_ROW_LIMIT = 50_000
 """포털 다운로드의 건수 상한. 이 값에 닿은 집합은 전체 자료로 게시하지 않는다."""
 MAX_FILE_PAGE_SIZE = 10_000
-
-T = TypeVar("T", bound=StandardItem)
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,7 +169,7 @@ def _header(content: bytes, spec: StandardFileSpec) -> tuple[int, str, tuple[str
     return total, name, tuple(columns)
 
 
-class StandardFileSource(Generic[T]):
+class StandardFileSource[T: StandardItem]:
     """표준데이터 포털 공개 파일을 typed 페이지로 순회한다(서비스키를 보내지 않는다)."""
 
     def __init__(

@@ -3,7 +3,7 @@ name = "python-datagokr-api"
 version = "0.1.0"
 description = "Typed Python client for selected data.go.kr standard open APIs used by TripMate"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "digitie" }]
 keywords = ["korea", "public-data", "data-go-kr", "tripmate"]
@@ -12,8 +12,6 @@ classifiers = [
   "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Typing :: Typed",
 ]
@@ -30,7 +28,6 @@ dev = [
   "respx>=0.20",
   "ruff>=0.4",
   "mypy>=1.9",
-  "tomli>=2.0; python_version < '3.11'",
 ]
 debug-ui = [
   "pandas>=2",
@@ -55,13 +52,13 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "RUF"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.12"
 strict = true
 packages = ["datagokr"]
 
