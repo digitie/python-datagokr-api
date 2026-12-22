@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from typing import Any, Protocol, TypeVar
+from typing import Any, Protocol
 from xml.etree import ElementTree
 
 from datagokr.exceptions import ResponseParseError, ValidationError
@@ -123,10 +123,7 @@ class _PageLike(Protocol):
     def total_pages(self) -> int: ...
 
 
-PageT = TypeVar("PageT", bound=_PageLike)
-
-
-async def iter_pages(
+async def iter_pages[PageT: _PageLike](
     list_fn: Callable[..., Awaitable[PageT]],
     *,
     num_of_rows: Any,
@@ -191,7 +188,7 @@ def _reached_known_end(page: Any, *, seen: int, total_count_known: bool) -> bool
     return seen >= total_count
 
 
-async def iter_all(
+async def iter_all[PageT: _PageLike](
     iter_pages_fn: Callable[..., AsyncIterator[PageT]],
     *,
     num_of_rows: Any,

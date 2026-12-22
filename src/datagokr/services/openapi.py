@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator, Iterable, Mapping
 from datetime import date, datetime
-from typing import Any, Generic, TypeVar
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
@@ -59,10 +59,8 @@ TRAIN_CITY_ENDPOINT = "https://apis.data.go.kr/1613000/TrainInfo/GetCtyCodeList"
 TRAIN_CLASS_ENDPOINT = "https://apis.data.go.kr/1613000/TrainInfo/GetVhcleKndList"
 TRAIN_TIMETABLE_ENDPOINT = "https://apis.data.go.kr/1613000/TrainInfo/GetStrtpntAlocFndTrainInfo"
 
-T = TypeVar("T", bound=StandardItem)
 
-
-class DataGoKrOpenApiService(Generic[T]):
+class DataGoKrOpenApiService[T: StandardItem]:
     """Generic service for non-standard data.go.kr OpenAPI list responses."""
 
     def __init__(
@@ -575,7 +573,7 @@ class _TagoBusService:
             busGradeId=bus_grade_id if self._supports_bus_grade else None,
         )
 
-    async def _unpaged_reference_list(
+    async def _unpaged_reference_list[T: StandardItem](
         self, endpoint: str, adapter: TypeAdapter[T], fields: FieldTable
     ) -> OpenApiPage[T]:
         return await _tago_reference_list(
@@ -644,7 +642,7 @@ def _tago_date(value: date | str) -> tuple[date, str]:
     raise ValidationError("departure_date must be a date or YYYYMMDD string")
 
 
-async def _tago_reference_list(
+async def _tago_reference_list[T: StandardItem](
     transport: AsyncTransport,
     endpoint: str,
     adapter: TypeAdapter[T],

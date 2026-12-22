@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterable, Mapping
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -62,10 +62,8 @@ DEFAULT_MAX_PAGES = 10_000
 #   (``tests/unit/fixtures/traditional_market_page.json``)에는 없다.
 _MARKET_OPEN_API_OPTIONAL = frozenset({"instt_nm", "instt_code"})
 
-T = TypeVar("T", bound=StandardItem)
 
-
-class StandardOpenApiService(Generic[T]):
+class StandardOpenApiService[T: StandardItem]:
     """Generic data.go.kr standard dataset service."""
 
     def __init__(
@@ -173,7 +171,7 @@ class StandardOpenApiService(Generic[T]):
         )
 
 
-class StandardFileBackedService(StandardOpenApiService[T]):
+class StandardFileBackedService[T: StandardItem](StandardOpenApiService[T]):
     """Open API와 포털 공개 파일(서비스키 불필요)을 함께 가진 표준데이터 service.
 
     파일 전송은 ``DataGoKrClient``가 서비스키 없이 만든 ``public_transport``다. 운영 키가 Open
